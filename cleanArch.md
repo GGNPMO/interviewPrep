@@ -1,4 +1,4 @@
-# CQRS and Event-Driven Design: Interview Questions and Detailed Answers
+# CQRS, Event-Driven Design and Clean Architecture: Interview Questions and Detailed Answers
 
 A study guide for senior developer and architect interviews, with a .NET (C#, ASP.NET Core, EF Core) flavor. Every answer is written the way you would explain it out loud: definition, why it matters, how it works, trade-offs, and a concrete example.
 
@@ -88,6 +88,18 @@ Use this shape for almost every design question:
 51. Clarifying questions to ask before designing
 
 **Part E: Cheat sheet** (includes "What changed in 2025-2026", Q52 mediator-free CQRS and Q53 keeping a vector index in sync)
+
+**Part F: Clean Architecture vs Onion Architecture**
+
+54. What is Onion Architecture?
+55. What is Clean Architecture?
+56. What is the difference between Clean and Onion Architecture?
+57. How do Hexagonal (Ports and Adapters), Onion and Clean relate?
+58. What does a Clean/Onion solution look like in .NET?
+59. Where do CQRS, MediatR and vertical slices fit?
+60. Common mistakes and misconceptions
+61. When should you not use Clean or Onion Architecture?
+62. How do you answer "Clean vs Onion" in an interview?
 
 ---
 
@@ -1386,3 +1398,256 @@ Treat it as another CQRS read model. Publish change events through the outbox or
 - **Poison message:** a message that repeatedly fails processing.
 - **Consumer lag:** how far behind a consumer is from the latest message.
 - **CDC (Change Data Capture):** streaming database changes from the transaction log.
+- **Dependency Rule:** source-code dependencies point only inward, toward the business rules.
+- **Port / Adapter:** an interface owned by the core (port) and its technology-specific implementation (adapter).
+
+---
+
+# Part F: Clean Architecture vs Onion Architecture
+
+> **Short answer:** they are the same core idea (put business rules at the centre and make every dependency point inward, using dependency inversion) expressed with different emphasis. **Onion** centres on the **domain model** and comes from the DDD world. **Clean** centres on **use cases** and adds explicit rules for crossing boundaries (input/output ports, presenters, plain data across boundaries). Most ".NET Clean Architecture" templates are, structurally, Onion.
+
+## Q54. What is Onion Architecture?
+
+**Definition.** A layered style introduced by **Jeffrey Palermo (2008)** in which the application is built around an independent **domain model**, with concentric rings around it. Each ring may depend only on rings closer to the centre.
+
+```
+        +-----------------------------------------------+
+        |  UI / API   ·   Infrastructure   ·   Tests    |   outer ring
+        |   +---------------------------------------+   |
+        |   |        Application Services           |   |
+        |   |   +-------------------------------+   |   |
+        |   |   |       Domain Services         |   |   |
+        |   |   |   +-----------------------+   |   |   |
+        |   |   |   |     Domain Model      |   |   |   |   core
+        |   |   |   +-----------------------+   |   |   |
+        |   |   +-------------------------------+   |   |
+        |   +---------------------------------------+   |
+        +-----------------------------------------------+
+```
+
+**Key tenets (Palermo):**
+
+1. The application is built around an independent object model (the domain).
+2. Inner layers define interfaces; outer layers implement them. A typical example is `IClaimRepository`, defined in the core and implemented by EF Core in Infrastructure.
+3. Coupling is toward the centre.
+4. The core can be compiled and run separately from infrastructure.
+
+**Why it appeared.** In classic N-tier (UI → Business → Data), the business layer depends on the data layer, so the database schema and ORM leak into business logic. Onion inverts that dependency: **the database is a detail at the edge**, not the foundation.
+
+**Notable point:** Infrastructure (database, file system, web services) and the UI sit in the **same outer ring**. Tests also sit on the outside, which makes the core testable without infrastructure.
+
+---
+
+## Q55. What is Clean Architecture?
+
+**Definition.** A style described by **Robert C. Martin** (blog post 2012, book *Clean Architecture* 2017). It unifies Hexagonal, Onion, BCE (Boundary-Control-Entity) and DCI into one rule:
+
+> **The Dependency Rule:** source-code dependencies can only point inwards. Nothing in an inner circle can know anything about something in an outer circle, including names of functions, classes, variables or data formats.
+
+```
+        +--------------------------------------------------------+
+        |  Frameworks & Drivers: Web, UI, DB, devices, external  |
+        |   +------------------------------------------------+   |
+        |   |  Interface Adapters: controllers, presenters,  |   |
+        |   |  gateways (repository implementations)         |   |
+        |   |   +----------------------------------------+   |   |
+        |   |   |  Use Cases (application business rules) |   |   |
+        |   |   |   +--------------------------------+   |   |   |
+        |   |   |   | Entities (enterprise business  |   |   |   |
+        |   |   |   | rules)                         |   |   |   |
+        |   |   |   +--------------------------------+   |   |   |
+        |   |   +----------------------------------------+   |   |
+        |   +------------------------------------------------+   |
+        +--------------------------------------------------------+
+```
+
+**Ingredients Clean adds explicitly:**
+
+- **Use cases (interactors)** are first-class: one class per application operation (`SubmitClaim`, `ApproveClaim`). The architecture should "scream" the business intent, not the framework.
+- **Input ports and output ports**: the use case exposes an input boundary (interface) and calls an output boundary (presenter interface). Control flows outward, but dependencies still point inward (via DIP).
+- **Data crossing boundaries is simple data structures** (request/response models, DTOs), never entities or ORM rows.
+- **Interface adapters** convert between the format the use case wants and the format the web, database or UI wants.
+- **Frameworks are details**: ASP.NET Core, EF Core and the database live in the outermost circle and are replaceable.
+- The number of circles is **not fixed at four**. Only the Dependency Rule is mandatory.
+
+---
+
+## Q56. What is the difference between Clean and Onion Architecture?
+
+| Aspect | Onion Architecture | Clean Architecture |
+|---|---|---|
+| Author / year | Jeffrey Palermo, 2008 | Robert C. Martin, 2012 (book 2017) |
+| Centre of the design | **Domain model** (entities, value objects, domain services) | **Entities and use cases** (enterprise rules + application rules) |
+| Roots | Domain-Driven Design | SOLID, especially DIP; a synthesis of Hexagonal, Onion, BCE, DCI |
+| Core principle | Dependencies point toward the centre | **The Dependency Rule** (same idea, stated as a strict rule) |
+| Application layer | "Application Services" orchestrate domain objects | **Use case interactors**, one per business operation, with input/output ports |
+| Presentation flow | Controller calls the application service and gets a result | Controller → input port → interactor → **output port/presenter** → view model (the presenter is optional in practice) |
+| Boundary data | Not strictly specified; DTOs are common | Explicit: only simple data structures cross boundaries |
+| Layer naming | Domain Model, Domain Services, Application Services, Outer (UI/Infra/Tests) | Entities, Use Cases, Interface Adapters, Frameworks & Drivers |
+| Repository interfaces | Defined in the core (domain or domain services) | Defined as gateways/ports owned by the use-case layer |
+| Emphasis | Modelling the domain richly | Isolating business rules from **all** delivery and infrastructure details; architecture that reveals intent |
+| Typical fit | DDD-heavy domains with rich aggregates | Any app where testability and framework independence matter, including less domain-rich ones |
+
+**The real differences, in one sentence each:**
+
+1. **What sits in the middle.** Onion puts the domain model at the centre; Clean puts entities there but treats **use cases** as a distinct, equally important ring.
+2. **How strictly boundaries are specified.** Clean adds explicit rules for ports, presenters and boundary DTOs; Onion leaves those choices open.
+3. **Vocabulary and lineage.** Onion speaks DDD (domain services, aggregates); Clean speaks SOLID (interactors, boundaries, gateways).
+
+**What is the same:** dependency inversion at the core boundary, a framework-independent core, infrastructure as a plug-in, and testability without a database or web server.
+
+---
+
+## Q57. How do Hexagonal (Ports and Adapters), Onion and Clean relate?
+
+| Style | Year | Mental model |
+|---|---|---|
+| **Hexagonal / Ports and Adapters** (Alistair Cockburn) | 2005 | Inside vs outside. The application exposes **ports**; **adapters** plug in on the *driving* side (UI, tests, API) and the *driven* side (DB, broker, email). No layers inside are prescribed. |
+| **Onion** (Palermo) | 2008 | Adds concentric **layers inside** the hexagon, with the domain model at the centre. |
+| **Clean** (Martin) | 2012 | Generalises both, names the **Dependency Rule**, and makes **use cases** and boundary data explicit. |
+
+All three are answers to the same problem: *keep business logic independent of UI, database and frameworks*. A good interview answer says: "Hexagonal defines the outside boundary, Onion defines the layers inside it, and Clean formalises the rule that governs both."
+
+---
+
+## Q58. What does a Clean/Onion solution look like in .NET?
+
+Both styles typically map to the same four projects:
+
+```
+src/
+  EClaim.Domain/           # Entities, value objects, domain events, domain services, invariants
+                           # References: nothing (no EF Core, no ASP.NET Core)
+  EClaim.Application/      # Use cases / application services, ports (interfaces), DTOs, validators
+                           # References: Domain
+  EClaim.Infrastructure/   # EF Core DbContext, repository implementations, broker, email, blob adapters
+                           # References: Application (and Domain)
+  EClaim.Api/              # ASP.NET Core endpoints, DI composition root, auth, OpenAPI
+                           # References: Application, Infrastructure (only for DI wiring)
+tests/
+  EClaim.Domain.Tests/  EClaim.Application.Tests/  EClaim.Architecture.Tests/
+```
+
+**Port in the core, adapter at the edge:**
+
+```csharp
+// Domain: rich model, no infrastructure
+public sealed class Claim
+{
+    public Guid Id { get; private set; }
+    public ClaimStatus Status { get; private set; }
+    public Money ClaimedAmount { get; private set; }
+
+    public void Approve(Money amount, ApproverLimit limit)
+    {
+        if (Status != ClaimStatus.PendingApproval) throw new DomainException("Claim is not awaiting approval.");
+        if (amount > limit.Max) throw new DomainException("Amount exceeds approver limit.");
+        Status = ClaimStatus.Approved;
+    }
+}
+
+// Application: port (owned by the inner layer) and use case
+public interface IClaimRepository
+{
+    Task<Claim?> GetAsync(Guid id, CancellationToken ct);
+    Task SaveAsync(Claim claim, CancellationToken ct);
+}
+
+public sealed record ApproveClaimRequest(Guid ClaimId, decimal Amount, Guid ApproverId);
+
+public sealed class ApproveClaimUseCase(IClaimRepository claims, IApproverLimits limits)
+{
+    public async Task<Result> Handle(ApproveClaimRequest req, CancellationToken ct)
+    {
+        var claim = await claims.GetAsync(req.ClaimId, ct);
+        if (claim is null) return Result.NotFound();
+
+        claim.Approve(new Money(req.Amount), await limits.ForAsync(req.ApproverId, ct));
+        await claims.SaveAsync(claim, ct);
+        return Result.Ok();
+    }
+}
+
+// Infrastructure: adapter implementing the port
+public sealed class EfClaimRepository(ClaimsDbContext db) : IClaimRepository
+{
+    public Task<Claim?> GetAsync(Guid id, CancellationToken ct) => db.Claims.FirstOrDefaultAsync(c => c.Id == id, ct);
+    public Task SaveAsync(Claim claim, CancellationToken ct) => db.SaveChangesAsync(ct);
+}
+
+// Api: composition root wires the adapter to the port
+builder.Services.AddScoped<IClaimRepository, EfClaimRepository>();
+builder.Services.AddScoped<ApproveClaimUseCase>();
+
+app.MapPost("/claims/{id:guid}/approve", async (Guid id, ApproveDto dto, ApproveClaimUseCase uc, CancellationToken ct) =>
+    (await uc.Handle(new ApproveClaimRequest(id, dto.Amount, dto.ApproverId), ct)).ToHttpResult());
+```
+
+**Onion flavour vs Clean flavour of the same code:**
+
+- **Onion:** `ApproveClaimUseCase` would be called `ClaimApplicationService.Approve(...)`, often grouping several operations in one service. `IClaimRepository` is frequently placed in the **Domain** project.
+- **Clean:** one interactor per use case (as above); the port lives in **Application**; strict Clean adds an output port (`IApproveClaimPresenter`) instead of returning a result. Most .NET teams skip presenters and return a `Result`, which is a pragmatic and widely accepted simplification.
+
+**Enforce the rule, don't just draw it.** Add architecture tests (NetArchTest or ArchUnitNET) in CI:
+
+```csharp
+[Fact]
+public void Domain_must_not_depend_on_infrastructure_or_frameworks()
+{
+    var result = Types.InAssembly(typeof(Claim).Assembly)
+        .ShouldNot().HaveDependencyOnAny("EClaim.Infrastructure", "Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore")
+        .GetResult();
+    Assert.True(result.IsSuccessful);
+}
+```
+
+---
+
+## Q59. Where do CQRS, MediatR and vertical slices fit?
+
+- **CQRS fits inside the Application layer.** Commands go through the domain model and repositories; queries can bypass the domain and read DTOs directly (Dapper, `AsNoTracking` projections) through a read-side port. This is allowed in both styles because the dependency direction is unchanged.
+- **MediatR is not part of either architecture.** It is just one way to dispatch use cases. Given its commercial licence since 2025, injecting the use-case class directly (as in Q58) or using a source-generated mediator is common.
+- **Vertical Slice Architecture** (Jimmy Bogard) organises code **by feature** rather than by layer, and minimises cross-slice abstractions. It is often combined with Clean/Onion: keep the inward dependency rule for the domain core, but group the application code per feature (`Features/Claims/Approve/...`). Pure vertical slice skips repositories and uses `DbContext` directly inside each handler, which trades isolation for less ceremony.
+- **Modular monolith:** each module can be its own small Clean/Onion core, communicating through public contracts or events. This is the usual path toward microservices.
+
+---
+
+## Q60. Common mistakes and misconceptions
+
+1. **"Clean and Onion are completely different."** They share the same principle; the differences are emphasis and vocabulary (Q56).
+2. **Anemic domain + fat services.** Layers exist, but all rules live in application services. You get the cost of the architecture without the benefit.
+3. **Leaking EF Core into the domain.** `[Table]` attributes, `virtual` navigation properties for lazy loading, or `IQueryable` returned from repositories. Use Fluent configuration in Infrastructure.
+4. **Returning entities from the API.** Breaks the boundary-data rule and couples clients to the domain. Map to response DTOs.
+5. **Generic repository over EF Core** (`IRepository<T>` with `GetAll()`). It adds an abstraction with no meaning; prefer aggregate-specific ports with intention-revealing methods.
+6. **An interface for every class.** Abstract only at real boundaries (ports to infrastructure or external systems), not between internal classes.
+7. **Api references Infrastructure everywhere.** The Api project should reference Infrastructure **only in the composition root**. Controllers depend on Application.
+8. **Too many projects.** Splitting into ten assemblies per service slows builds and onboarding. Four projects (or one project with enforced namespaces) is usually enough.
+9. **Treating the folder structure as the architecture.** Without architecture tests, dependency violations creep in within months.
+
+---
+
+## Q61. When should you not use Clean or Onion Architecture?
+
+- **Simple CRUD** services with little business logic: a Minimal API with EF Core directly is easier to read and change.
+- **Prototypes and short-lived tools** where speed of delivery dominates.
+- **Thin integration or ETL services** whose job is mostly moving data between systems.
+- **Small teams that cannot sustain the ceremony.** Vertical slices with a shared domain project give most of the benefit at lower cost.
+
+Use it when the domain is complex, long-lived and valuable; when you must swap or upgrade infrastructure (database, broker, cloud) without touching business rules; and when the business logic must be tested quickly and in isolation.
+
+---
+
+## Q62. How do you answer "Clean vs Onion" in an interview?
+
+> "Both put business rules at the centre and make every dependency point inward, so infrastructure such as EF Core, the database or the web framework becomes a replaceable detail. Onion, from Jeffrey Palermo, is domain-model-centric and comes from the DDD community: domain model, domain services, application services, then UI and infrastructure on the outside. Clean, from Robert Martin, generalises Onion and Hexagonal into the Dependency Rule and makes use cases first-class, with explicit input and output ports and plain data crossing each boundary. In .NET the two usually produce the same four projects: Domain, Application, Infrastructure and Api. So I focus less on the label and more on enforcing the dependency direction with architecture tests, keeping a rich domain model, and not over-abstracting. For simple CRUD services I would skip both and use vertical slices."
+
+**Follow-up questions to expect:**
+
+| Question | Strong answer |
+|---|---|
+| Where do repository interfaces go? | In the inner layer (Domain in classic Onion, Application in Clean); implementations go in Infrastructure |
+| Can Application reference EF Core? | Ideally no. A pragmatic exception some teams accept is `IApplicationDbContext` exposing `DbSet<T>`; state the trade-off (less isolation, much less code) |
+| How is it different from N-tier? | In N-tier the business layer depends on the data layer; here the data layer depends on the core (dependency inversion) |
+| How do you test it? | Domain unit tests with no mocks, use-case tests with fake ports, Infrastructure integration tests with Testcontainers, architecture tests for the dependency rule |
+| Does it suit microservices? | Yes, per service. Each service can be a small Clean/Onion core; do not share a domain project across services |
