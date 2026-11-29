@@ -38,6 +38,19 @@
 - Validate SQL examples on the target SQL Server compatibility level and database schema.
 - Test backup/restore, failover, outbox recovery and message redelivery in a non-production environment.
 
+## November 2026 currency pass
+
+| Measure | Result |
+|---|---:|
+| Documents reviewed | 8 content documents + 2 reports |
+| Documents updated | 10 |
+| New "what's new 2025-2026" sections | 8 (Azure §18A, Auth §9.8, MVC appendix, cleanArch Part E, React Q41a/Q41b/Q53a, Python §13, SQL Part 9, DesignEclaim §17) |
+| New interview questions | Azure Q46-Q47, MVC Q26, cleanArch Q52-Q53, Python Q8a and Q76-Q80, SQL Q23-Q26 |
+| Facts verified online | .NET 11 / .NET 8-9 EOL, Python 3.15, React 19.3, Next.js 16, SQL Server 2025, OWASP 2025, ingress-nginx, Azure Redis retirement |
+| Documents merged | 0 |
+
+See the "Currency Audit - November 2026" section of [documentation-audit-report.md](./documentation-audit-report.md) for the item-level findings.
+
 ## Remaining content opportunities
 
 - Add dedicated C#, microservices, React, system design and technical leadership files if requested; they were not created in this pass because the instruction was to update the named documents separately.

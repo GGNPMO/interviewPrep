@@ -3,7 +3,8 @@
 
 > **Audience:** Candidate for Principal / Solution Architect role.
 > **Answer persona:** Architect with 25+ years in .NET, React and microservices.
-> **Stack assumed:** ASP.NET Core MVC (.NET 8+), React SPA, ASP.NET Core Web APIs, OIDC IdP (Entra ID / Duende IdentityServer / Keycloak), RabbitMQ / Azure Service Bus, SQL Server.
+> **Stack assumed:** ASP.NET Core MVC (.NET 10 LTS), React SPA, ASP.NET Core Web APIs, OIDC IdP (Entra ID / Duende IdentityServer / Keycloak), RabbitMQ / Azure Service Bus, SQL Server.
+> **Last reviewed:** November 2026. .NET 8/9 reached end of support on 10 Nov 2026, and .NET 11 (STS) has shipped. Most snippets also compile on .NET 8; version-specific features are labelled.
 
 How to use this document: each question has **the question**, **what the interviewer is really testing**, a **model senior answer**, and **code / diagram** where useful. A senior answer never stops at "how" - it always covers **why, trade-offs, failure modes and operations**.
 
@@ -40,7 +41,7 @@ How to use this document: each question has **the question**, **what the intervi
 24. [Versioning and contract testing](#b12)
 25. [Scenario-based design questions](#b13)
 
-**Appendix** - [Cheat sheet](#cheat) | [Red flags](#red)
+**Appendix** - [Cheat sheet](#cheat) | [What's new 2025-2026 + Q26](#new) | [Red flags](#red)
 
 ---
 
@@ -188,7 +189,9 @@ builder.Services
 **Points a senior must mention**
 - `state` protects against CSRF on the callback; `nonce` binds the id_token to the session (replay protection); PKCE protects the code from interception.
 - Validate `iss`, `aud`, `exp`, signature (JWKS rotation handled by the metadata endpoint).
-- Prefer **certificate / private_key_jwt** client authentication over shared secrets for high-security systems.
+- Prefer **certificate / private_key_jwt** client authentication over shared secrets for high-security systems. On Azure, use a **managed identity as a federated credential** for the app registration, so there is no secret at all.
+- **.NET 9+ sends a Pushed Authorization Request (PAR, RFC 9126) automatically** when the IdP's discovery document advertises it (`options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.UseIfAvailable` by default; set `Require` for FAPI-style deployments). PAR keeps authorization parameters off the front channel and stops tampering.
+- Follow **RFC 9700** (OAuth 2.0 Security BCP, Jan 2025): exact redirect-URI matching, PKCE everywhere, and no implicit or password grants.
 - `SaveTokens = true` puts tokens in the cookie - cookie gets big. For many claims/tokens use a **server-side `ITicketStore`** (Redis) so the cookie only contains a session key.
 
 ---
@@ -426,8 +429,10 @@ app.Use(async (ctx, next) =>
 ```csharp
 builder.Services.AddIdentity<AppUser, IdentityRole>(o =>
 {
-    o.Password.RequiredLength = 12;
-    o.Password.RequireNonAlphanumeric = false;      // NIST 800-63B: length > composition rules
+    o.Password.RequiredLength = 15;                 // NIST 800-63B-4: 15+ when password is the only factor
+    o.Password.RequireNonAlphanumeric = false;      // no composition rules
+    o.Password.RequireUppercase = false;
+    o.Password.RequireDigit = false;
     o.Lockout.MaxFailedAccessAttempts = 5;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     o.SignIn.RequireConfirmedEmail = true;
@@ -447,7 +452,9 @@ if (result.IsLockedOut)       return View("Lockout");
 
 **Passwords:** ASP.NET Core Identity uses PBKDF2 with a per-user salt and high iteration count by default; I would migrate to Argon2id when policy requires.
 
-**When NOT to use Identity directly:** many apps/SSO needed, federation, social/enterprise login, passwordless/passkeys (WebAuthn), compliance auditing. Then use a dedicated IdP (Entra ID, Keycloak, Duende, Auth0) and treat apps as OIDC clients. "Don't build an IdP in every app."
+**Passkeys (.NET 10+):** ASP.NET Core Identity now supports passkeys (WebAuthn) natively, with registration and sign-in through `SignInManager` and the passkey endpoints in the Blazor template. For a standalone app this removes the main reason to add a third-party FIDO2 library.
+
+**When NOT to use Identity directly:** many apps/SSO needed, federation, social/enterprise login, adaptive/risk-based MFA, compliance auditing at enterprise scale. Then use a dedicated IdP (Entra ID, Keycloak, Duende, Auth0) and treat apps as OIDC clients. "Don't build an IdP in every app."
 
 ---
 
@@ -732,7 +739,8 @@ The result carries `sub` (user), `aud=service-b`, `azp/act=service-a` - so B can
 **Model answer**
 
 - **mTLS** = both sides present certificates → authenticates *the workload* and encrypts traffic. It answers "which service is calling" but **not** "which user" or "what is it allowed to do".
-- A **service mesh** (Istio, Linkerd, Consul) injects sidecars (or ambient mode) that do mTLS, retries, timeouts, traffic shifting, and telemetry, with certs auto-rotated (short-lived, SPIFFE IDs).
+- A **service mesh** (Istio, Linkerd, Consul) injects sidecars that do mTLS, retries, timeouts, traffic shifting, and telemetry, with certs auto-rotated (short-lived, SPIFFE IDs). **Istio ambient mode** (GA since Istio 1.24) drops sidecars: a per-node `ztunnel` handles L4 mTLS, and optional **waypoint** proxies handle L7 policy. This cuts resource cost and upgrade friction.
+- Kubernetes north-south traffic should use the **Gateway API** (`Gateway`/`HTTPRoute`). The community `ingress-nginx` controller was retired in March 2026.
 - Use mTLS **in addition to** JWT validation - network identity + application identity + user identity = defence in depth.
 - Policy example (Istio): only `orders` service account may call `inventory`:
 
@@ -903,6 +911,8 @@ public class OrderSubmittedConsumerDefinition : ConsumerDefinition<OrderSubmitte
 - **Schema evolution:** additive changes, tolerant readers; version in message type/namespace; never break consumers.
 - **Security:** TLS, per-service credentials, least privilege on queues/topics.
 
+**Licensing note (2026):** MassTransit **v9 is commercially licensed**, while v8 stays open source (Apache 2.0) with a limited support window. Before standardising, check the licence. Alternatives with built-in outbox/saga support are Wolverine, NServiceBus (commercial), Rebus and CAP. Keep MassTransit-specific code behind your own messaging abstraction in `BuildingBlocks` so a switch is contained.
+
 **Broker choice (be ready to defend):**
 - Azure Service Bus - enterprise messaging, sessions, DLQ, transactions; managed.
 - RabbitMQ - flexible routing, on-prem/cloud, great with MassTransit.
@@ -1065,7 +1075,7 @@ public class OrderStateMachine : MassTransitStateMachine<OrderState>
 
 **Service discovery:**
 - Kubernetes: **DNS** (`http://orders-svc.shop.svc.cluster.local`) + Services - the simplest correct answer.
-- .NET Aspire / `Microsoft.Extensions.ServiceDiscovery` for local dev & orchestration.
+- **Aspire** (formerly .NET Aspire) / `Microsoft.Extensions.ServiceDiscovery` for local dev & orchestration: the AppHost project declares services and dependencies, injects connection info, and runs an OpenTelemetry dashboard.
 - Consul / Eureka if running outside K8s.
 - **Health checks:** `/health/live` (process alive) vs `/health/ready` (dependencies OK) - drive load balancer and K8s probes.
 
@@ -1108,7 +1118,9 @@ React side: propagate trace context from browser (OpenTelemetry JS) so a slow cl
 
 - **Additive-only changes** within a version; consumers must be tolerant readers (ignore unknown fields).
 - **Expand/contract (parallel change):** add new field → migrate consumers → remove old field.
-- REST: URL (`/v1/`) or header versioning with `Asp.Versioning`; publish OpenAPI; deprecation headers (`Sunset`).
+- REST: URL (`/v1/`) or header versioning with `Asp.Versioning`; publish OpenAPI; deprecation headers (`Deprecation`, RFC 9745, plus `Sunset`, RFC 8594).
+- **OpenAPI in modern .NET:** templates no longer include Swashbuckle (removed in .NET 9). Use the built-in `Microsoft.AspNetCore.OpenApi` (`builder.Services.AddOpenApi(); app.MapOpenApi();`), which generates OpenAPI 3.1 in .NET 10 and **3.2 by default in .NET 11**. Pair it with a UI such as Scalar or Swagger UI. Treat the generated document as a contract and diff it in CI.
+- Error responses: **RFC 9457 Problem Details** (which obsoletes RFC 7807) via `AddProblemDetails()`.
 - gRPC/Protobuf: reserved fields, never reuse numbers.
 - Messages: version in type name/namespace, support N and N-1 consumers during rollout.
 - **Consumer-driven contract tests (Pact)** in CI: provider can't ship a change that breaks a known consumer.
@@ -1179,6 +1191,26 @@ builder.Services.AddApiVersioning(o =>
 - "A shared domain library across services is a distributed monolith in disguise."
 - "Share contracts, not code; evolve additively; test with consumer-driven contracts."
 - "If you can't trace it, you can't operate it."
+- "Gateway API, not ingress-nginx; ambient mesh, not sidecars everywhere."
+- "PAR + PKCE + sender-constrained tokens is the modern high-assurance OIDC profile."
+- "An AI agent is just another OAuth client: own identity, audience-bound tokens, no token pass-through."
+
+<a id="new"></a>
+## What's new since the last revision (2025-2026)
+
+| Area | Update | Where it matters |
+|---|---|---|
+| Runtime | .NET 10 LTS is the baseline; .NET 11 STS shipped 10 Nov 2026 (C# 15 unions, OpenAPI 3.2 default) | All code samples |
+| OIDC | PAR automatic in .NET 9+; RFC 9700 BCP | Q3 |
+| Identity | Built-in passkeys in .NET 10 | Q8 |
+| Passwords | NIST 800-63B-4 (15+ chars single-factor, no composition rules) | Q8 |
+| Messaging | MassTransit v9 commercial | Q19, Q21 |
+| Platform | ingress-nginx retired; Gateway API; Istio ambient GA | Q17, Q22 |
+| APIs | Built-in OpenAPI; RFC 9457 Problem Details; `Deprecation` header (RFC 9745) | Q24 |
+| Security | OWASP Top 10:2025 (supply chain A03, fail-open handling A10) | Q7, red flags |
+
+**Q26. How would you secure an AI agent that calls your microservices on a user's behalf?**
+Register the agent as its own OAuth client or workload identity. Use token exchange (OBO) so each downstream token carries both `sub=user` and `act=agent`, is audience-bound (RFC 8707) to one service, and has the narrowest scope. If tools are exposed through MCP, the MCP server is an OAuth resource server (RFC 9728 metadata) and never forwards the incoming token upstream. Every API still enforces authorization itself, because the model can be prompt-injected. Require human confirmation plus step-up MFA for money-moving actions, and log every tool call with user, agent, parameters and result.
 
 <a id="red"></a>
 ## Red flags interviewers listen for (avoid these)
@@ -1194,6 +1226,9 @@ builder.Services.AddApiVersioning(o =>
 | "One shared database for all services" | No autonomy, hidden coupling |
 | "Sticky sessions fix the login problem" | Masks missing shared keys/state |
 | "Secrets in appsettings.json" | Leaks via repo/images; use Key Vault/managed identity |
+| "We're on .NET 8 LTS, so we're fine" | .NET 8 left support on 10 Nov 2026; no security patches |
+| "Swashbuckle is how .NET does OpenAPI" | Removed from templates; built-in OpenAPI is the default |
+| "The agent uses the service account" | Excessive agency and confused deputy; use OBO with an agent identity |
 | Only describing *how*, never *trade-offs* | Junior-level reasoning |
 
 ---

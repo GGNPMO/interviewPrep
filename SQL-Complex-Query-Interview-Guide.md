@@ -1,6 +1,7 @@
 # SQL Complex Query & Senior Interview Preparation Guide
 ### Designed for 14+ years of experience
-**Primary stack:** SQL Server 2019/2022, T-SQL, OLTP, data warehousing, ETL, APIs and microservices
+**Primary stack:** SQL Server 2022/2025 and Azure SQL, T-SQL, OLTP, data warehousing, ETL, APIs and microservices
+**Last reviewed:** November 2026. SQL Server 2025 is generally available (Nov 2025); 2019 left mainstream support in Feb 2025. Version-specific syntax is labelled; see Part 9 for modern T-SQL.
 
 ---
 
@@ -61,6 +62,10 @@ For every complex SQL answer, explain:
 
 8.1 Query checklist · 8.2 Production checklist · 8.3 Questions to ask the interviewer
 
+**PART 9 - Modern T-SQL and engine features (2022 / 2025)**
+
+9.1 SQL Server 2022 language features · 9.2 SQL Server 2025 language features · 9.3 Optimized locking · 9.4 Intelligent query processing updates · 9.5 JSON and vectors · 9.6 Interview questions on new features
+
 ---
 
 # PART 1 - SENIOR SQL FOUNDATIONS
@@ -113,6 +118,9 @@ WHERE Discount <> 0
 
 -- Correct
 WHERE Discount IS NULL OR Discount <> 0
+
+-- SQL Server 2022+: null-safe comparison in one predicate
+WHERE Discount IS DISTINCT FROM 0
 ```
 
 Important interview points:
@@ -238,6 +246,19 @@ WHERE Status = 'Completed';
 
 Specify `ROWS` when physical rows are intended. The default frame can behave differently with duplicate ordering values.
 
+On SQL Server 2022+, the `WINDOW` clause removes the duplicated window definitions:
+
+```sql
+SELECT CustomerId, OrderDate, TotalAmount,
+       SUM(TotalAmount) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS LifetimeAmount,
+       AVG(TotalAmount) OVER (w ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)         AS SevenOrderAverage
+FROM dbo.Orders
+WHERE Status = 'Completed'
+WINDOW w AS (PARTITION BY CustomerId ORDER BY OrderDate, OrderId);
+```
+
+2022 also added `IGNORE NULLS` for `FIRST_VALUE`/`LAST_VALUE`, which makes "carry the last known value forward" a single expression: `LAST_VALUE(Price) IGNORE NULLS OVER (w ROWS UNBOUNDED PRECEDING)`.
+
 ## 2.4 Gaps and islands
 
 Question: find consecutive days on which a customer placed an order.
@@ -283,6 +304,20 @@ WHERE NextId > Id + 1;
 ```
 
 Clarify whether gaps are actually defects. In distributed systems and rolled-back transactions, gaps in surrogate keys are normally expected.
+
+On SQL Server 2022+, `GENERATE_SERIES` replaces hand-built numbers/tally tables, for example to list each missing value or to fill calendar gaps:
+
+```sql
+-- Every day in the range with its order count, including zero-order days
+SELECT d.value AS DayOffset,
+       DATEADD(day, d.value, @StartDate) AS OrderDay,
+       COUNT(o.OrderId) AS Orders
+FROM GENERATE_SERIES(0, DATEDIFF(day, @StartDate, @EndDate)) AS d
+LEFT JOIN dbo.Orders AS o
+       ON o.OrderDate >= DATEADD(day, d.value, @StartDate)
+      AND o.OrderDate <  DATEADD(day, d.value + 1, @StartDate)
+GROUP BY d.value;
+```
 
 ## 2.6 Relational division
 
@@ -493,7 +528,8 @@ Investigation and remedies depend on evidence:
 - Update statistics or improve the data distribution model.
 - `OPTION (RECOMPILE)` for infrequent, highly variable queries.
 - `OPTIMIZE FOR` when a stable representative value is justified.
-- Query Store hints or Parameter Sensitive Plan optimization where supported.
+- Query Store hints or **Parameter Sensitive Plan (PSP) optimization** (SQL Server 2022+, compatibility level 160), which caches multiple plan variants per query based on parameter cardinality ranges.
+- **Optional Parameter Plan Optimization (OPPO)** (SQL Server 2025, compatibility level 170) targets the classic `WHERE (@p IS NULL OR Col = @p)` "kitchen sink" pattern by choosing between seek and scan plan variants at runtime.
 - Dynamic SQL with `sp_executesql` when optional predicates need separate shapes.
 
 Do not use `RECOMPILE` everywhere; it trades plan reuse for compilation CPU and can hide a modeling or indexing problem.
@@ -610,6 +646,8 @@ At senior level, connect ACID to the business invariant. For example: “A payme
 | Serializable | Phantoms for the range | Highest blocking/deadlock risk |
 
 Do not use `NOLOCK` as a general performance fix. It can return dirty, missing, duplicated or internally inconsistent results.
+
+**Optimized locking (SQL Server 2025 / Azure SQL):** with Accelerated Database Recovery enabled, the engine uses **transaction ID (TID) locking**, which holds one lock per transaction instead of many row/page locks, and **lock after qualification (LAQ)**, which evaluates predicates on the latest committed version before taking a lock (works best with RCSI). The result is far fewer locks held, much less lock escalation, and fewer blocking chains between concurrent updates, with no code changes. It does not remove the need for good indexes or short transactions.
 
 ## 4.3 Deadlocks
 
@@ -891,6 +929,7 @@ This structure demonstrates senior judgment even when the interviewer changes th
 - [ ] Are indexes justified by the workload?
 - [ ] Is pagination scalable?
 - [ ] Are large writes batched and observable?
+- [ ] Could a newer construct (`IS DISTINCT FROM`, `GENERATE_SERIES`, `WINDOW`, native `json`) make it simpler on the target compatibility level?
 
 ## 8.2 Production checklist
 
@@ -915,6 +954,108 @@ This structure demonstrates senior judgment even when the interviewer changes th
 - How are schema changes, indexes and data migrations reviewed?
 - What authority does this role have to improve standards and architecture?
 - What would success look like after six months?
+
+---
+
+# PART 9 - MODERN T-SQL AND ENGINE FEATURES (2022 / 2025)
+
+Interviewers increasingly ask "what would you do differently on a current version?" Know these, and always say which version and **compatibility level** a feature needs (2022 = 160, 2025 = 170).
+
+## 9.1 SQL Server 2022 language features
+
+| Feature | Use |
+|---|---|
+| `IS [NOT] DISTINCT FROM` | Null-safe equality in joins, change detection and `MERGE` conditions |
+| `GREATEST` / `LEAST` | Row-wise max/min across columns without `CASE` or `VALUES` |
+| `GENERATE_SERIES(start, stop[, step])` | Numbers and calendar rows without tally tables |
+| `DATE_BUCKET`, `DATETRUNC` | Time bucketing (5-minute windows, week starts) for reporting |
+| `WINDOW` clause; `IGNORE NULLS` | Reusable window definitions; last-known-value fill |
+| `STRING_SPLIT(..., enable_ordinal)` | Split with a reliable position column |
+| `JSON_OBJECT`, `JSON_ARRAY`, `ISJSON(x, type)` | Build JSON without string concatenation |
+| `APPROX_PERCENTILE_CONT/DISC` | Fast approximate percentiles over large data |
+| Ledger tables | Tamper-evident, cryptographically verifiable history for audit |
+| Query Store on by default, Query Store hints, PSP, DOP and CE feedback | Plan stability and tuning without code changes |
+
+```sql
+-- Change detection without NULL traps (2022+)
+SELECT s.CustomerId
+FROM dbo.CustomerSource AS s
+JOIN dbo.CustomerSnapshot AS t ON t.CustomerId = s.CustomerId
+WHERE s.Name   IS DISTINCT FROM t.Name
+   OR s.Region IS DISTINCT FROM t.Region;
+
+-- Five-minute traffic buckets (2022+)
+SELECT DATE_BUCKET(minute, 5, EventTime) AS Bucket, COUNT(*) AS Events
+FROM dbo.Events
+GROUP BY DATE_BUCKET(minute, 5, EventTime);
+```
+
+## 9.2 SQL Server 2025 language features
+
+| Feature | Use |
+|---|---|
+| **`REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_SUBSTR`, `REGEXP_INSTR`, `REGEXP_COUNT`** | Validation and cleansing that `LIKE`/`PATINDEX` cannot express |
+| Fuzzy matching: `EDIT_DISTANCE`, `EDIT_DISTANCE_SIMILARITY`, `JARO_WINKLER_DISTANCE`, `JARO_WINKLER_SIMILARITY` | Deduplication and record linkage (check preview status) |
+| `\|\|` string concatenation, `UNISTR`, `SUBSTRING` with optional length, `CURRENT_DATE` | ANSI-style convenience |
+| `PRODUCT()` aggregate, `BASE64_ENCODE/DECODE` | Compounding rates; binary transport |
+| Native **`json`** data type and JSON index; `JSON_ARRAYAGG`/`JSON_OBJECTAGG` | Store and query JSON efficiently instead of `nvarchar(max)` |
+| Native **`vector`** data type, `VECTOR_DISTANCE`, `VECTOR_SEARCH` with DiskANN vector index (index in preview) | Semantic search / RAG next to relational data |
+| `sp_invoke_external_rest_endpoint` | Call REST/AI endpoints from T-SQL (use with care) |
+| Change event streaming | Stream changes to Azure Event Hubs, a CDC alternative for event-driven designs |
+| Optimized locking, OPPO, `ABORT_QUERY_EXECUTION` hint, TempDB space resource governance | Concurrency and runaway-query control |
+
+```sql
+-- Validate and normalise phone numbers (2025)
+SELECT CustomerId,
+       REGEXP_REPLACE(Phone, '[^0-9+]', '') AS CleanPhone
+FROM dbo.Customer
+WHERE NOT REGEXP_LIKE(Email, '^[^@\s]+@[^@\s]+\.[^@\s]+$');
+```
+
+Regex predicates are generally **not SARGable**. Use them for validation, ETL and cleansing, not as the main filter on a large OLTP table.
+
+## 9.3 Optimized locking
+
+See 4.2. In an interview, explain why it helps: fewer locks held means less memory and less escalation, and LAQ means an `UPDATE` does not block on rows it will not end up modifying. State its prerequisites (ADR, and best with RCSI) and that it is on by default in Azure SQL Database.
+
+## 9.4 Intelligent query processing updates
+
+- **PSP optimization** (2022): multiple plans per parameterized query for skewed data.
+- **OPPO** (2025): plan variants for optional-parameter predicates.
+- **DOP feedback** (on by default in 2025), **CE feedback** (extended to expressions in 2025), **memory grant percentile feedback**: the engine learns from executions and adjusts plans through Query Store.
+- **Query Store for readable secondaries**, which helps tune replica-routed read workloads.
+
+These reduce, but do not remove, the need to fix data models, statistics and indexes.
+
+## 9.5 JSON and vectors
+
+- Prefer the native `json` type for JSON payloads on 2025. It is stored in an optimised binary format, validated on write, and indexable. Keep frequently filtered attributes as real columns (or computed columns) with normal indexes.
+- Vector search in SQL keeps embeddings next to the authoritative data and its security (row-level security, tenant filters). Use a dedicated search service when you need hybrid ranking at very large scale. Always apply tenant and permission filters **before or with** the similarity search, never after returning results to the application.
+
+```sql
+-- 2025: nearest documents for a query embedding, tenant-filtered
+DECLARE @q vector(1536) = CAST(@QueryEmbeddingJson AS vector(1536));
+
+SELECT TOP (5) d.DocumentId, d.Title,
+       VECTOR_DISTANCE('cosine', d.Embedding, @q) AS Distance
+FROM dbo.Documents AS d
+WHERE d.TenantId = @TenantId
+ORDER BY Distance;
+```
+
+## 9.6 Interview questions on new features
+
+### Q23. How would you write "rows where the value changed" correctly on SQL Server 2022+?
+Use `IS DISTINCT FROM` for each column (null-safe), or compare a hash only as a pre-filter. Mention that older versions need `(a <> b OR (a IS NULL AND b IS NOT NULL) OR (a IS NOT NULL AND b IS NULL))` or the `EXISTS (SELECT a EXCEPT SELECT b)` idiom.
+
+### Q24. Your update-heavy workload suffers lock escalation. What is new?
+On SQL Server 2025 or Azure SQL, enable ADR and optimized locking (with RCSI). Confirm with the lock DMVs and blocking reports that escalation and blocking dropped. Still batch large updates and keep transactions short.
+
+### Q25. Would you store embeddings in SQL Server or a vector database?
+It depends on scale, latency and governance. SQL keeps a single source of truth, transactions and existing security. A dedicated engine offers more index types, hybrid ranking and scale-out. Discuss index build time, recall vs. latency, re-embedding when the model changes (treat it as a rebuildable projection), and tenant isolation.
+
+### Q26. A developer wants to use `sp_invoke_external_rest_endpoint` inside a trigger to call an AI service. Your view?
+Reject it for the transactional path. It adds external latency and failure inside the transaction, and creates unbounded retries, cost and data-exfiltration risk. Use an outbox or change event streaming to an async worker instead. If it is used at all, restrict it with permissions, network rules and managed identity.
 
 ---
 

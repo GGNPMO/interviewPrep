@@ -2,6 +2,8 @@
 
 A practical question bank with concise answers, grouped from fundamentals to advanced and design-level topics.
 
+> **Last reviewed:** November 2026. Current CPython is **3.15** (released 9 Oct 2026); **3.14** (Oct 2025) is the widely deployed modern baseline. 3.9 is end-of-life (Oct 2025) and 3.10 reached end-of-life in Oct 2026. See [§13](#13-whats-new-in-python-313-315) for recent language and tooling changes.
+
 ### Priority Guide
 
 - **Critical**: Must-answer topics for almost every Python interview.
@@ -23,6 +25,7 @@ A practical question bank with concise answers, grouped from fundamentals to adv
 10. [Architecture and Design (Senior Level)](#10-architecture-and-design-senior-level)
 11. [Production Scenarios and Current Topics](#11-production-scenarios-and-current-topics)
 12. [Coding Exercises](#12-coding-exercises)
+13. [What's New in Python 3.13-3.15](#13-whats-new-in-python-313-315)
 
 ---
 
@@ -58,6 +61,9 @@ Name lookup order: Local, Enclosing, Global, Built-in. Use `global` / `nonlocal`
 
 **Q7. [Medium] What is the walrus operator?**
 `:=` assigns within an expression (3.8+): `if (n := len(data)) > 10: ...`
+
+**Q8a. [Medium] f-strings vs. t-strings?**
+f-strings (`f"{x}"`) produce a `str` immediately; since 3.12 (PEP 701) they can nest the same quote type and contain backslashes and comments. t-strings (`t"{x}"`, 3.14) produce a `Template` object so a library can process the values safely (see Q76).
 
 **Q8. [High] How does Python handle integers and floats?**
 Integers have arbitrary precision. Floats are IEEE 754 doubles, so `0.1 + 0.2 != 0.3`. Use `decimal.Decimal` or `fractions.Fraction` when exactness matters.
@@ -193,18 +199,20 @@ Coroutines scheduled cooperatively on an event loop (`asyncio`). Best for I/O-bo
 Reference counting plus a cyclic garbage collector (generational). Objects live in private heaps managed by the interpreter.
 
 **Q35. [Critical] What is the GIL?**
-The Global Interpreter Lock lets only one thread execute Python bytecode at a time in CPython. It limits CPU-bound threading but not I/O-bound threading. Recent CPython versions offer an optional free-threaded build; verify support for your version and dependencies.
+The Global Interpreter Lock lets only one thread execute Python bytecode at a time in CPython. It limits CPU-bound threading but not I/O-bound threading.
+**Current state:** the **free-threaded build** (`python3.14t`, no GIL) has been experimental since 3.13 and is **officially supported since 3.14** (PEP 779). 3.15 adds a stable ABI for free-threaded extensions. It is still a separate build, not the default. Single-threaded code runs somewhat slower on it, and C extensions must declare free-threading support (otherwise the GIL is re-enabled at import). Check `sys._is_gil_enabled()` at runtime. Even without the GIL, shared mutable state still needs locks.
 
 **Q36. [Critical] Threads vs. processes vs. asyncio: when to use which?**
 - I/O-bound, few tasks: `threading`
 - I/O-bound, many connections: `asyncio`
 - CPU-bound: `multiprocessing` / `concurrent.futures.ProcessPoolExecutor`, or native extensions (NumPy, Cython, Rust)
+- CPU-bound, newer options: threads on the **free-threaded build** (3.14t+), or **subinterpreters** via `concurrent.interpreters` / `InterpreterPoolExecutor` (3.14, PEP 734), which give per-interpreter GILs with lower overhead than processes
 
 **Q37. [Low] What are weak references?**
 `weakref` lets you reference an object without increasing its refcount; useful for caches and avoiding cycles.
 
 **Q38. [High] How do you detect a memory leak?**
-`tracemalloc`, `objgraph`, `gc.get_objects()`, heap profilers (memray). Common causes: unbounded caches, global registries, lingering references in closures, cycles with `__del__`.
+`tracemalloc`, `objgraph`, `gc.get_objects()`, heap profilers (memray). Common causes: unbounded caches, global registries, lingering references in closures, cycles with `__del__`. Since 3.14 you can attach debuggers and profilers to a running process safely (PEP 768 remote debugging, `python -m pdb -p <pid>`), and `python -m asyncio ps <pid>` / `pstree` show live task trees.
 
 ---
 
@@ -223,14 +231,14 @@ Subclass `Exception`. Use `raise NewError(...) from original` to preserve causal
 `unittest.mock.patch` / `MagicMock`, or `pytest-mock`. Patch where the name is *looked up*, not where it is defined.
 
 **Q43. [Critical] What is type hinting and how do you enforce it?**
-Annotations are not enforced at runtime. Use `mypy` / `pyright` in CI. Runtime validation is done by libraries like Pydantic.
+Annotations are not enforced at runtime. Use a static checker in CI: `mypy`, `pyright`/basedpyright, or the newer Rust-based checkers (Astral's **ty**, Meta's **Pyrefly**). Runtime validation is done by libraries like Pydantic (v2). Since **3.14, annotations are evaluated lazily** (PEP 649/749), so forward references no longer need quotes or `from __future__ import annotations`. Use `annotationlib.get_annotations()` to introspect them.
 
 ---
 
 ## 8. Standard Library and Tooling
 
 **Q44. [Critical] Virtual environments and dependency management?**
-`venv`, `pip`, `pip-tools`, Poetry, `uv`, with a lock file for reproducible builds.
+`venv`, `pip`, `pip-tools`, Poetry, and **`uv`** (Astral; now the de facto fast default for creating environments, resolving, locking, installing Python versions and running tools via `uvx`), with a lock file for reproducible builds. **PEP 751** standardised a tool-agnostic lock file, `pylock.toml`. **PEP 723** inline script metadata lets single-file scripts declare their own dependencies (`uv run script.py`). For linting and formatting, **Ruff** has largely replaced flake8, isort and black.
 
 **Q45. [High] What does `if __name__ == "__main__":` do?**
 Runs code only when the file is executed directly, not when imported.
@@ -249,7 +257,7 @@ Use the `logging` module with module-level loggers, structured output, appropria
 ## 9. Performance
 
 **Q49. [High] How do you profile Python code?**
-`cProfile`, `py-spy`, `line_profiler`, `timeit`. Measure first, then optimize hot paths.
+`cProfile`, `py-spy`, `line_profiler`, `timeit`, scalene. Since **3.15** the stdlib also ships a low-overhead **sampling profiler** that attaches to running processes (`profiling.sampling`, PEP 799); the deterministic profiler is also exposed as `profiling.tracing` (`cProfile` keeps working), and the old pure-Python `profile` module is deprecated. Measure first, then optimize hot paths.
 
 **Q50. [High] Common optimization techniques?**
 Better algorithms and data structures, caching, generators, local variable binding in hot loops, vectorization (NumPy), moving hot code to C/Rust/Cython, concurrency suited to the workload.
@@ -276,7 +284,7 @@ Stateless workers behind a load balancer, horizontal scaling, task queues (Celer
 Pinned lock files, internal package index, semantic versioning, automated dependency updates, CI with linting, type checks, tests, and security scanning.
 
 **Q56. [Critical] How would you secure a Python application?**
-Input validation, parameterized queries, secrets management, dependency auditing (`pip-audit`), least-privilege access, safe deserialization (avoid `pickle` on untrusted data), HTTPS everywhere.
+Input validation, parameterized queries, secrets management, dependency auditing (`pip-audit`), least-privilege access, safe deserialization (avoid `pickle` on untrusted data), HTTPS everywhere. For supply-chain safety, publish with **PyPI Trusted Publishing** (OIDC, no long-lived tokens) and digital attestations (PEP 740), pin with hashes, and beware typosquatted and slopsquatted packages (names hallucinated by AI assistants and then registered by attackers).
 
 **Q57. [Medium] How do you integrate Python with other stacks (e.g. .NET, Java)?**
 REST/gRPC contracts with OpenAPI/Protobuf schemas, message brokers (Kafka, RabbitMQ, Azure Service Bus), shared event schemas, and containerized deployments.
@@ -296,6 +304,21 @@ They allow multiple independent exceptions to be raised and handled together, es
 
 **Q61. [High] What are `TypedDict`, `Literal`, `TypeGuard` and `TypeVar` used for?**
 They express more precise contracts for dictionaries, allowed values, user-defined type narrowing and reusable generic code. Static checkers use these annotations; Python generally does not enforce them at runtime.
+Modern syntax to know:
+```python
+# PEP 695 (3.12+): type parameters without TypeVar boilerplate, plus the `type` alias statement
+def first[T](items: list[T]) -> T: ...
+class Repo[TModel]: ...
+type JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
+
+# TypeIs (3.13+) narrows in both branches; prefer it over TypeGuard for most checks
+from typing import TypeIs
+def is_str(x: object) -> TypeIs[str]: return isinstance(x, str)
+
+from typing import override          # 3.12+: catch accidental non-overrides
+from warnings import deprecated      # 3.13+: static and runtime deprecation
+```
+Also new: `ReadOnly` TypedDict items (3.13), defaults for type parameters (PEP 696, 3.13), and TypedDict extra items plus `TypeForm` (3.15).
 
 **Q62. [Critical] How do you make an async service reliable?**
 Use timeouts, bounded concurrency, cancellation-safe cleanup, retries only for transient failures, exponential backoff with jitter, and idempotency keys. Do not call blocking libraries directly on the event-loop thread; use an async client or offload the work.
@@ -391,6 +414,47 @@ def retry(times=3, base=0.5, exceptions=(Exception,)):
         return wrapper
     return deco
 ```
+
+---
+
+## 13. What's New in Python 3.13-3.15
+
+| Version | Headline changes |
+|---|---|
+| **3.13** (Oct 2024) | New interactive REPL (multi-line editing, colour); experimental free-threaded build; experimental JIT; `TypeIs`, `ReadOnly`, `warnings.deprecated`; removal of "dead batteries" (`cgi`, `telnetlib` and others, PEP 594) |
+| **3.14** (Oct 2025) | Free-threading officially supported (PEP 779); **template strings** `t"..."` (PEP 750); deferred annotations (PEP 649/749); `concurrent.interpreters` (PEP 734); `compression.zstd` (PEP 784); `except A, B:` without parentheses (PEP 758); warning for `return`/`break`/`continue` in `finally` (PEP 765); safe external debugger interface (PEP 768); asyncio introspection CLI |
+| **3.15** (Oct 2026) | **Explicit lazy imports** `lazy import x` (PEP 810); built-in `frozendict` (PEP 814) and `sentinel` (PEP 661); **UTF-8 mode on by default** (PEP 686); `profiling` package with a sampling profiler (PEP 799); stable ABI for free-threaded builds; TypedDict extra items (PEP 728); `TypeForm` (PEP 747) |
+
+**Q76. [High] What are template strings (t-strings), and why do they matter for security?**
+`t"Hello {name}"` (3.14) evaluates to a `string.templatelib.Template` object, not a `str`. The static parts and interpolated values are kept separate, so a library can escape or parameterize each value safely: SQL parameters, HTML escaping, shell arguments, structured logging. Unlike f-strings, a t-string cannot be accidentally concatenated into an injectable query, because the consumer decides how to render it.
+```python
+from string.templatelib import Template, Interpolation
+
+def sql(t: Template) -> tuple[str, list]:
+    parts, params = [], []
+    for item in t:
+        if isinstance(item, Interpolation):
+            parts.append("?"); params.append(item.value)
+        else:
+            parts.append(item)
+    return "".join(parts), params
+
+user_id = "42; DROP TABLE users"
+print(sql(t"SELECT * FROM users WHERE id = {user_id}"))
+# ('SELECT * FROM users WHERE id = ?', ['42; DROP TABLE users'])
+```
+
+**Q77. [High] Should we move our CPU-bound service to free-threaded Python?**
+Benchmark first. It pays off for CPU-bound, thread-parallel work whose dependencies all support free-threading (NumPy and many others now ship `cp314t` wheels). It costs some single-threaded speed, and race conditions that the GIL used to hide may now surface. Alternatives: `ProcessPoolExecutor`, subinterpreters, or moving the hot loop to Rust/C. Roll out behind a flag, run the test suite under the free-threaded build with a thread sanitizer, and keep the GIL build as a fallback.
+
+**Q78. [Medium] What are lazy imports (3.15) and when would you use them?**
+`lazy import heavy_module` (PEP 810) binds a proxy and only loads the module on first use. This cuts startup time for CLIs and large apps that import many optional dependencies. Side effects at import time are deferred, so avoid it for modules whose import must run eagerly (plugin registration, monkey-patching). Errors also surface later, at first use rather than at import.
+
+**Q79. [Medium] What tooling would you standardise on for a new Python service in 2026?**
+`uv` for Python versions, environments and locking (`uv.lock`, or `pylock.toml` for interoperability); Ruff for lint and format; a static type checker (mypy, pyright, or ty/Pyrefly if the team accepts newer tools); pytest; `pip-audit` or OSV scanning; Pydantic v2 / FastAPI for APIs; OpenTelemetry for observability; Trusted Publishing for releases. Target 3.13 or 3.14 for production (3.15 once dependencies have wheels).
+
+**Q80. [High] How would you build a reliable LLM-backed feature in Python?**
+Treat the model as an unreliable, rate-limited, expensive dependency: timeouts, retries with backoff on 429/5xx, and a circuit breaker. Validate structured output against a Pydantic schema and retry or repair on failure. Stream responses for UX, and cache where safe. Log tokens, latency and cost with OpenTelemetry GenAI conventions. Defend against prompt injection by treating retrieved content as data, giving tools least privilege and requiring confirmation for side effects. Evaluate with an offline eval set in CI rather than ad-hoc manual checks.
 
 ---
 

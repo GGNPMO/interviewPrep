@@ -3,8 +3,9 @@
 A study guide for senior developer and architect interviews, with a .NET (C#, ASP.NET Core, EF Core) flavor. Every answer is written the way you would explain it out loud: definition, why it matters, how it works, trade-offs, and a concrete example.
 
 > **Notes**
-> - Code samples target .NET 8+ and are illustrative sketches, not production-ready.
-> - Library details change between versions. MediatR, MassTransit and similar libraries have moved toward commercial licensing in recent major versions, so verify current licensing and APIs before standardizing on them. Alternatives exist (Wolverine, NServiceBus, CAP, or a small hand-rolled dispatcher).
+> - Code samples target .NET 10 LTS (most also compile on .NET 8, which left support on 10 Nov 2026) and are illustrative sketches, not production-ready.
+> - **Licensing (2025-2026):** MediatR (v13+) and AutoMapper (v15+) moved to commercial licences in 2025, and MassTransit v9 is commercial, while v8 remains open source. Verify current licensing before standardizing. Alternatives: Wolverine, NServiceBus (commercial), Rebus, CAP, Mediator (source-generated), or a small hand-rolled dispatcher (see Q12). Mapping can be done by hand or with source generators such as Mapperly.
+> - **Last reviewed:** November 2026.
 > - Tool names and versions evolve. Treat them as examples of a category, not as the only choice.
 
 ---
@@ -86,7 +87,7 @@ Use this shape for almost every design question:
 50. Design an insurance claim processing system
 51. Clarifying questions to ask before designing
 
-**Part E: Cheat sheet**
+**Part E: Cheat sheet** (includes "What changed in 2025-2026", Q52 mediator-free CQRS and Q53 keeping a vector index in sync)
 
 ---
 
@@ -350,6 +351,29 @@ app.MapGet("/orders/{id:guid}", async (Guid id, ISender sender) =>
 ```
 
 **Folder structure:** prefer **vertical slices** (`Features/Orders/PlaceOrder/{Command, Handler, Validator, Endpoint}.cs`) over horizontal layers, so each feature's code lives together.
+
+### Without a mediator library
+
+Because of the licensing changes, many teams now drop the mediator entirely. A handler is just a class injected into the endpoint, which also removes the "hidden call chain" problem:
+
+```csharp
+public interface ICommandHandler<in TCommand, TResult>
+{
+    Task<TResult> Handle(TCommand command, CancellationToken ct);
+}
+
+builder.Services.AddScoped<ICommandHandler<PlaceOrderCommand, Guid>, PlaceOrderHandler>();
+
+app.MapPost("/orders", async (PlaceOrderCommand cmd,
+                              ICommandHandler<PlaceOrderCommand, Guid> handler,
+                              CancellationToken ct) =>
+{
+    var id = await handler.Handle(cmd, ct);
+    return Results.Created($"/orders/{id}", new { id });
+});
+```
+
+Cross-cutting behaviour (validation, logging, transactions) becomes decorators (for example with Scrutor's `Decorate`) or endpoint filters. .NET 10 Minimal APIs also have built-in validation (`builder.Services.AddValidation()`) for DataAnnotations on request types.
 
 ---
 
@@ -631,7 +655,7 @@ Include an event **type name and schema version** in metadata. Treat events as a
 
 **Avoid when:** the domain is CRUD-like, there is no real value in history, the team is inexperienced, or reporting needs dominate with ad-hoc queries. A cheaper alternative is an **audit table or temporal tables** with a normal state store.
 
-Tools: EventStoreDB (recently rebranded as Kurrent), Marten (on PostgreSQL), SQL-based custom stores, Axon (JVM). Verify current product status when choosing.
+Tools: **KurrentDB** (formerly EventStoreDB), Marten (on PostgreSQL, part of the Critter Stack with Wolverine), SQL-based custom stores, Axon (JVM). Newer "event-sourcing-lite" options build streams on top of PostgreSQL or SQL Server tables. Verify current product status when choosing.
 
 ---
 
@@ -759,7 +783,9 @@ Two ways to coordinate a multi-service business process:
 - Pros: process is **explicit, visible and testable**, easier compensation, timeouts and monitoring.
 - Cons: the orchestrator is a coupling point and must be designed for availability, and risk of a "god" orchestrator holding business logic that belongs in services.
 
-**Rule of thumb.** Choreography for simple, short flows with few participants. Orchestration for long-running, multi-step processes with compensation, timeouts and business visibility. Tools: MassTransit state machines, NServiceBus sagas, Azure Durable Functions, Temporal, Camunda, Dapr workflows.
+**Rule of thumb.** Choreography for simple, short flows with few participants. Orchestration for long-running, multi-step processes with compensation, timeouts and business visibility. Tools: MassTransit state machines, NServiceBus sagas, Wolverine sagas, Azure Durable Functions / **Durable Task Scheduler** (managed backend), Temporal (with a .NET SDK), Camunda, Dapr Workflow.
+
+**Durable execution** (Temporal, Durable Functions, Dapr Workflow) is now a mainstream alternative to hand-built saga state machines. You write the workflow as ordinary code, and the engine persists every step, so retries, timers and crash recovery come for free. The trade-off is the determinism rules (no direct I/O, random values or wall-clock time in workflow code) and workflow-versioning discipline. These engines are also widely used to orchestrate long-running **AI agent** workflows.
 
 ---
 
@@ -983,7 +1009,7 @@ Defensive design when order can break:
 | Routing | Topics and partitions (simple) | Rich routing (direct, topic, fanout, headers) | Topics with subscription filters |
 | Consumers | Consumer groups track offsets | Competing consumers, push model | Competing consumers, peek-lock |
 | Built-in features | Compaction, streams processing, connectors | Per-message TTL, priorities, DLX | **Sessions, DLQ, scheduled messages, duplicate detection, transactions** |
-| Ops burden | High self-hosted, lower on managed offerings | Moderate | Lowest (fully managed) |
+| Ops burden | High self-hosted, lower on managed offerings; Kafka 4.x is **KRaft-only** (no ZooKeeper) | Moderate; RabbitMQ 4.x removed classic mirrored queues, so use **quorum queues** and streams | Lowest (fully managed) |
 | Best for | Event streaming, event sourcing feeds, analytics, replay, high volume | Task queues, flexible routing, traditional messaging | Enterprise workflows on Azure, reliable commands and sagas |
 
 Decision guidance:
@@ -994,6 +1020,12 @@ Decision guidance:
 - Many systems use **both**: a log for events and a queue-based broker for commands.
 
 Also consider team skills, cloud strategy, cost and operational capacity. Avoid choosing Kafka just because it is popular.
+
+**Recent shifts to mention:**
+- **Kafka 4.x** removed ZooKeeper entirely (KRaft mode only). **Share groups** ("queues for Kafka", KIP-932) add per-message acknowledgement and consumers beyond the partition count, which narrows the gap with traditional queues.
+- **Diskless / object-storage-backed Kafka** (tiered storage, and Kafka-compatible engines such as WarpStream or Redpanda) lowers the cost of long retention.
+- **RabbitMQ 4.x:** quorum queues are the default for durability, and AMQP 1.0 is a core protocol.
+- **Azure Event Hubs** remains the managed Kafka-compatible option on Azure.
 
 ---
 
@@ -1049,8 +1081,9 @@ Rules:
 4. **Schema registry** (Confluent Schema Registry, Azure Schema Registry) with Avro/Protobuf/JSON Schema and compatibility modes (backward, forward, full) enforced in CI.
 5. **Consumer-driven contract tests** (Pact) so producers know who breaks if they change.
 6. **Non-authoritative metadata in headers:** event type, schema version, message ID, correlation ID, timestamp. Treat user identity or permissions in headers as untrusted unless the message is authenticated and integrity-protected; consumers must re-authorize sensitive actions.
-7. **Documentation and ownership:** a catalog (for example AsyncAPI) listing events, owners and consumers.
-8. **Deprecation policy:** announce, dual-publish, measure remaining consumers, remove.
+7. **Documentation and ownership:** a catalog (for example **AsyncAPI 3.x** specs, or a tool such as EventCatalog) listing events, owners and consumers.
+8. **Standard envelope:** consider **CloudEvents** (CNCF) for metadata (`id`, `source`, `type`, `specversion`, `time`, `subject`, `dataschema`). It is supported natively by Event Grid, Dapr and Knative, and makes cross-platform routing and tracing easier.
+9. **Deprecation policy:** announce, dual-publish, measure remaining consumers, remove.
 
 ---
 
@@ -1077,7 +1110,7 @@ Honest note: for a small number of resources in one trusted environment, a distr
 With no single call stack, you must deliberately connect the dots.
 
 1. **Correlation ID** that follows a business flow through every message (for example one per customer request or saga). Plus a **causation ID** (which message caused this one).
-2. **Distributed tracing** with **OpenTelemetry**. Propagate W3C `traceparent` in message headers so traces continue across publish and consume, and spans cover producer, broker wait and consumer.
+2. **Distributed tracing** with **OpenTelemetry**. Propagate W3C `traceparent` in message headers so traces continue across publish and consume, and spans cover producer, broker wait and consumer. Follow the OTel **messaging semantic conventions** (`messaging.system`, `messaging.destination.name`, `messaging.operation.type`), and use **span links** rather than parent-child when one consumer batch processes messages from many traces.
 3. **Structured logging** including correlation ID, message ID, message type, aggregate ID and attempt number.
 4. **Metrics:**
    - Consumer lag / queue depth, and age of the oldest message.
@@ -1323,6 +1356,24 @@ State your **assumptions out loud**, then pick the **simplest design** that meet
 - "I would start with the simplest separation that solves the actual problem and add eventual consistency only where the business can accept it."
 - "Every message can arrive twice or late, so handlers are idempotent and tolerant of ordering issues."
 - "I would invest in observability and a rebuild/replay path from day one, since that is what makes event-driven systems operable."
+
+## What changed in 2025-2026
+
+| Topic | Update |
+|---|---|
+| .NET | .NET 10 LTS baseline; .NET 11 (STS, C# 15 with union types) shipped Nov 2026, so discriminated-union `Result<T>` types for command results become a language feature rather than a library |
+| Mediator / mapping | MediatR, AutoMapper and MassTransit v9 are commercial; source-generated or hand-rolled alternatives are common |
+| EF Core 10 | Named query filters (combine tenant and soft-delete filters), `ExecuteUpdate` with regular lambdas, JSON column improvements |
+| Brokers | Kafka 4 (KRaft-only, share groups), RabbitMQ 4 (quorum queues, AMQP 1.0) |
+| Workflow | Durable execution engines (Temporal, Durable Task Scheduler, Dapr Workflow) as saga alternatives |
+| Contracts | AsyncAPI 3, CloudEvents envelopes, OTel messaging semantic conventions |
+| AI | Event-driven pipelines feed RAG/vector indexes from change events; agent workflows run on durable-execution engines |
+
+**Q52. Your company banned MediatR after the licence change. How do you keep CQRS clean?**
+CQRS never required a mediator. Inject handler interfaces directly into endpoints, apply cross-cutting concerns with decorators or endpoint filters, and keep one handler per use case in vertical slices. If you want dispatch-by-type, use a source-generated mediator (no reflection, compile-time errors for missing handlers). The architecture, with separate command and query models, is unchanged.
+
+**Q53. How would you keep a vector (RAG) index in sync with your system of record?**
+Treat it as another CQRS read model. Publish change events through the outbox or CDC, and have a projection consumer chunk, embed and upsert documents keyed by entity ID and version (idempotent, version-guarded). Rebuild by replay when the embedding model changes. Store tenant and ACL metadata with every chunk and filter at query time, so retrieval cannot leak data across permission boundaries.
 
 ## Glossary
 

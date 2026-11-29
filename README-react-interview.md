@@ -1,6 +1,8 @@
 # React Interview Questions & Answers (Senior / Architect Level)
 
 > Covers fundamentals, hooks, performance, state management, architecture, testing, security, and system design. Each answer is written the way you would say it in an interview: short, precise, with a trade-off where one matters.
+>
+> **Last reviewed:** November 2026. Current versions: **React 19.3**, **React Compiler 1.x** (stable), **Next.js 16.x**, **React Router 7**. React is now governed by the **React Foundation** (Linux Foundation). Create React App is deprecated; start new apps with a framework (Next.js, React Router, TanStack Start) or Vite.
 
 ## Table of Contents
 1. [Core Fundamentals](#1-core-fundamentals)
@@ -8,7 +10,7 @@
 3. [Rendering & Performance](#3-rendering--performance)
 4. [State Management](#4-state-management)
 5. [Data Fetching & Async](#5-data-fetching--async)
-6. [React 18 / 19 Features](#6-react-18--19-features)
+6. [React 18 / 19 Features](#6-react-18--19-features) (incl. 19.2 / 19.3)
 7. [Architecture & Design Patterns](#7-architecture--design-patterns)
 8. [Routing, SSR & Next.js](#8-routing-ssr--nextjs)
 9. [Testing](#9-testing)
@@ -45,7 +47,7 @@ Syntax sugar for `React.createElement` (or the automatic `jsx()` runtime). It is
 When two components need the same data, move the state to their closest common ancestor and pass it down via props. If that becomes painful (prop drilling), consider context or a state library.
 
 **Q8. Class components vs function components?**
-Function components with hooks are the standard. Classes are still supported, and **error boundaries still require a class** (unless you use a library such as `react-error-boundary`). Hooks give better logic reuse than HOCs and render props.
+Function components with hooks are the standard. Classes are still supported, and **error boundaries still require a class** (unless you use a library such as `react-error-boundary`). Hooks give better logic reuse than HOCs and render props. React 19 removed several legacy class-era APIs: `propTypes` and `defaultProps` on function components (use TypeScript and default parameters), string refs, legacy context, and `ReactDOM.render`/`hydrate` (use `createRoot`/`hydrateRoot`).
 
 **Q9. What is the component lifecycle in terms of hooks?**
 Mount, update, and unmount map to `useEffect` with the dependency array: `[]` runs after mount (and its cleanup on unmount), `[dep]` runs when `dep` changes. Cleanup runs before the next effect and on unmount.
@@ -70,6 +72,7 @@ It runs **after paint**, after the render commits. Pitfalls:
 - **No cleanup** leaks subscriptions, timers, and listeners.
 - **Using effects for derived state.** Compute during render instead.
 - **Race conditions** in fetches. Use an abort flag or `AbortController`.
+- **Reading the latest props/state without re-subscribing.** Use `useEffectEvent` (stable in React 19.2) for "event-like" logic called from an effect, such as logging the current theme when a chat connection opens, instead of adding the value to the dependency array or suppressing the lint rule.
 
 **Q14. `useEffect` vs `useLayoutEffect`?**
 `useLayoutEffect` runs synchronously after DOM mutations and **before paint**. Use it to measure layout and mutate the DOM without flicker. `useEffect` runs after paint and is the default. `useLayoutEffect` blocks painting, so use it sparingly. It also does not run on the server.
@@ -78,7 +81,7 @@ It runs **after paint**, after the render commits. Pitfalls:
 - `useMemo(fn, deps)` memoizes a **computed value**.
 - `useCallback(fn, deps)` memoizes a **function reference** (`useMemo(() => fn, deps)`).
 - `React.memo(Component)` skips re-rendering if props are shallow-equal.
-They are **optimizations, not semantic guarantees**. `useCallback` only helps when the function is passed to a memoized child or used as a dependency. Measure first. (React Compiler can automate much of this.)
+They are **optimizations, not semantic guarantees**. `useCallback` only helps when the function is passed to a memoized child or used as a dependency. Measure first. With **React Compiler 1.0** enabled, new code rarely needs manual memoization. Keep the hooks where the compiler bails out, or where a stable identity is needed for an external API.
 
 **Q16. `useRef`: what is it for?**
 A mutable container whose `.current` persists across renders **without triggering a re-render**. Uses: DOM access, storing timers or previous values, instance-like variables, and the latest-callback pattern.
@@ -99,7 +102,7 @@ A function starting with `use` that composes other hooks to share **stateful log
 - `useSyncExternalStore`: subscribe safely to external stores without tearing in concurrent rendering. State libraries use it.
 
 **Q21. `useImperativeHandle` and `forwardRef`?**
-They expose a controlled imperative API from a child (e.g., `focus()`, `reset()`) to a parent. Use them rarely. Prefer props and state. (In React 19, `ref` can be passed as a regular prop to function components.)
+They expose a controlled imperative API from a child (e.g., `focus()`, `reset()`) to a parent. Use them rarely. Prefer props and state. In React 19, `ref` is a regular prop on function components, so **`forwardRef` is no longer needed** for new code and is slated for deprecation. Ref callbacks can also return a **cleanup function**.
 
 ---
 
@@ -133,7 +136,7 @@ Passing props through many layers that don't use them. Options: composition (`ch
 Shallow comparison fails if you pass new object, array, or function references each render. Memoization has its own cost, and benefits only appear where renders are expensive and props are stable. Inline `children` JSX also breaks it.
 
 **Q28. What is the React Compiler?**
-A build-time tool that automatically memoizes components and values, reducing the need for manual `useMemo`/`useCallback`/`memo`. It relies on following the Rules of React (pure render, no mutation of props or state).
+A build-time tool that automatically memoizes components and values, reducing the need for manual `useMemo`/`useCallback`/`memo`. It relies on following the Rules of React (pure render, no mutation of props or state). **Status:** v1.0 stable since October 2025. It works with React 17+ (19 recommended), integrates with Babel, Vite, Next.js and Expo, and ships its diagnostics through `eslint-plugin-react-hooks` (the `recommended` preset includes compiler-powered rules). Adopt incrementally: enable lint rules first, fix violations, then turn the compiler on per directory, and use `"use no memo"` to opt a component out while debugging.
 
 ---
 
@@ -205,7 +208,20 @@ In React 18, state updates are batched everywhere (event handlers, timeouts, pro
 Components that run only on the server (at build or request time), can access databases and secrets directly, and send serialized output to the client, so **their code is not shipped in the bundle**. Client components (`'use client'`) handle interactivity. Benefits: smaller bundles and direct data access. Constraints: no state, effects, or browser APIs in server components. They are used through frameworks (Next.js App Router).
 
 **Q41. What are Server Actions, and what do `useActionState`, `useFormStatus`, and `useOptimistic` do (React 19)?**
-Server Actions are functions that run on the server, invoked from forms or client code. `useActionState` manages form action state and results, `useFormStatus` reads the pending state of the parent form, and `useOptimistic` shows optimistic UI during a pending action. React 19 also adds the `use()` API (read promises and context during render) and ref as a prop.
+Server Actions (officially **Server Functions**, marked `'use server'`) are functions that run on the server, invoked from forms (`<form action={fn}>`) or client code. `useActionState` manages form action state and results, `useFormStatus` reads the pending state of the parent form, and `useOptimistic` shows optimistic UI during a pending action. React 19 also adds the `use()` API (read promises and context during render), ref as a prop, `<Context>` as a provider (instead of `<Context.Provider>`), native `<title>`/`<meta>`/`<link>` hoisting to `<head>`, stylesheet precedence, and resource preloading APIs (`preload`, `preinit`).
+
+**Security:** a Server Function is a **public HTTP endpoint**. Validate input (e.g. Zod), authenticate and authorize inside every function, and never rely on the component that renders the form being hidden.
+
+**Q41a. What did React 19.2 and 19.3 add?**
+- **`<Activity mode="visible" | "hidden">` (19.2):** keeps a hidden subtree mounted with its state, unmounts its effects, and renders it at low priority. Useful for tabs, back-navigation and pre-rendering the next likely screen. It replaces conditional rendering when you want to keep state.
+- **`useEffectEvent` (19.2):** a stable function that always sees the latest props and state, for non-reactive logic inside effects.
+- **`cacheSignal` (19.2, server):** an `AbortSignal` that fires when a `cache()` scope ends, for cancelling server work.
+- **Partial pre-rendering primitives (19.2):** pre-render a static shell, then resume and stream the dynamic parts.
+- **Performance Tracks (19.2):** React scheduler and component tracks inside the Chrome DevTools Performance panel.
+- **View Transitions and Fragment refs (stable in 19.3):** `<ViewTransition>` animates between UI states using the browser View Transition API, and refs on `<Fragment>` give access to the DOM children of a fragment (focus management, observers).
+
+**Q41b. What was "React2Shell" and what should an architect take from it?**
+In December 2025 a critical (CVSS 10) remote-code-execution vulnerability, **CVE-2025-55182**, was disclosed in the React Server Components "Flight" protocol handling (`react-server-dom-*` packages). It affected frameworks such as Next.js App Router. Unauthenticated requests to server-function endpoints could execute code. Lessons: RSC and Server Functions expand the server attack surface. Patch framework and React server packages quickly (automated dependency updates plus SCA in CI), put a WAF in front, keep the server runtime least-privileged with no secrets beyond what it needs, and include the React server layer in threat models.
 
 **Q42. Strict Mode double-invoking effects: why?**
 In development, React mounts, unmounts, and remounts components to surface impure renders and missing effect cleanup. It's a dev-only check. If it breaks your code, the cleanup logic is wrong.
@@ -242,7 +258,7 @@ Rules: features expose a public API through `index.ts`, no deep imports across f
 **Monorepo** (Nx/Turborepo/pnpm workspaces) for shared design system, tooling, and atomic changes. **Micro-frontends** (Module Federation, single-spa, iframes, or web components) only when multiple independent teams must deploy independently. They cost you shared dependencies, consistency, performance, and complexity. Prefer a modular monolith frontend unless the organizational need is real.
 
 **Q49. How do you build a design system?**
-Tokens (color, spacing, typography), headless primitives (Radix, React Aria) for accessibility, themed components, Storybook as living docs, visual regression tests (Chromatic), semantic versioning, and a contribution model. Style via CSS Modules, CSS-in-JS with zero runtime (vanilla-extract, Panda), or Tailwind. Be aware of the runtime cost of traditional CSS-in-JS and its SSR/RSC friction.
+Tokens (color, spacing, typography; the W3C **Design Tokens** format reached a stable 2025 spec), headless primitives (Radix, React Aria, Base UI) for accessibility, themed components, Storybook as living docs, visual regression tests (Chromatic), semantic versioning, and a contribution model. Style via CSS Modules, CSS-in-JS with zero runtime (vanilla-extract, Panda), or Tailwind (v4: CSS-first config with `@theme`). The copy-in model (**shadcn/ui**: you own the component source) is now common. Be aware of the runtime cost of traditional CSS-in-JS and its SSR/RSC friction. Native CSS now covers much of what preprocessors did: nesting, container queries, `:has()`, cascade layers and anchor positioning.
 
 **Q50. Error handling strategy across the app?**
 Error boundaries at route and feature level, a global handler plus reporting (Sentry), typed API errors, retry and backoff in the data layer, user-friendly fallback states, and logging with correlation IDs that match backend traces.
@@ -263,7 +279,14 @@ Choose per route.
 Hydration attaches event listeners and state to server-rendered HTML. Mismatches occur when the server and client render differently: `Date.now()`, `Math.random()`, `window`-dependent output, locale or timezone differences, and invalid HTML nesting. Fix by rendering the dynamic part after mount (in an effect), `useId`, and deterministic output.
 
 **Q53. How does client-side routing work?**
-The router intercepts navigation, updates the URL via the History API, and renders the matching component tree without a full reload. Know data-loading routers (React Router loaders/actions, Next.js layouts), nested routes, lazy routes, and protected routes (redirect in a loader or middleware, never only in the UI).
+The router intercepts navigation, updates the URL via the History API, and renders the matching component tree without a full reload. Know data-loading routers (React Router loaders/actions, Next.js layouts), nested routes, lazy routes, and protected routes (redirect in a loader or middleware, never only in the UI). The browser **Navigation API** (a cleaner replacement for History API interception) has broad engine support; check your browser support matrix before depending on it directly.
+
+**Q53a. What changed in the routing and framework landscape?**
+- **React Router v7** merged Remix. It runs in *library mode* (classic SPA routing) or *framework mode* (file routes, loaders/actions, SSR, type-safe route modules). Remix's next version is a separate, non-React project.
+- **Next.js 16:** **Turbopack** is the default bundler for dev and build. **Cache Components** with the `"use cache"` directive make caching explicit and opt-in, replacing the old implicit fetch caching. `middleware.ts` is renamed **`proxy.ts`** (Node runtime). React Compiler support is stable. It requires React 19.2+.
+- **TanStack Start** (full-stack, built on TanStack Router) is a type-safe alternative to Next.js.
+- **Vite** (with Rolldown, a Rust bundler) is the default for SPAs; CRA is deprecated.
+- Do **not** rely on middleware/proxy alone for authorization. A 2025 Next.js advisory (CVE-2025-29927) showed middleware could be bypassed with a crafted header. Check authorization again in the route handler or data layer.
 
 ---
 
@@ -272,7 +295,7 @@ The router intercepts navigation, updates the URL via the History API, and rende
 **Q54. Testing strategy for React apps?**
 Testing-trophy approach:
 - **Static:** TypeScript and ESLint.
-- **Unit:** pure functions and hooks (`renderHook`).
+- **Unit:** pure functions and hooks (`renderHook`). **Vitest** has largely replaced Jest for Vite-based projects, and Vitest *browser mode* runs component tests in a real browser.
 - **Integration (the bulk):** React Testing Library, testing behavior as the user sees it (roles, labels, text), not implementation details.
 - **E2E:** Playwright or Cypress for critical flows.
 - **Visual regression:** Storybook with Chromatic.
@@ -298,7 +321,9 @@ Prefer **httpOnly, Secure, SameSite cookies** (not readable by JS, so XSS can't 
 UI gating (hiding buttons, routes) is for **UX only**. The real enforcement is on the server for every request. Drive the UI from claims and permissions returned by the API, and never trust the client.
 
 **Q60. Other frontend security practices?**
-Dependency auditing (npm audit, Dependabot), subresource integrity for CDN scripts, no secrets in the bundle (anything in the bundle is public), CORS configured server-side, and clickjacking protection (`frame-ancestors`).
+Dependency auditing (npm audit, Dependabot), subresource integrity for CDN scripts, no secrets in the bundle (anything in the bundle is public; `NEXT_PUBLIC_`/`VITE_` variables ship to the browser), CORS configured server-side, and clickjacking protection (`frame-ancestors`).
+
+**Supply chain (OWASP Top 10:2025 A03):** in 2025 the npm ecosystem saw self-propagating malware (the "Shai-Hulud" worm) and hijacked maintainer accounts publishing poisoned versions of popular packages. Defences: commit lockfiles and install with `npm ci`; set a minimum release age or cooldown before adopting new versions (pnpm `minimumReleaseAge`, Renovate `minimumReleaseAge`); disable or allow-list install scripts (pnpm does this by default); prefer packages published with **npm trusted publishing / provenance**; pin GitHub Actions to SHAs; and scope CI tokens narrowly.
 
 ---
 
@@ -437,6 +462,7 @@ Strangler-fig approach: embed React islands in the legacy page, migrate route by
 - Test behavior, not implementation. Mock the network with MSW.
 - Never trust the client for authorization. Prefer httpOnly cookies, and sanitize any raw HTML.
 - Architecture answers should always include a **trade-off** and when you would *not* use the pattern.
+- **2026 specifics:** React 19.3; Compiler 1.0 means less manual memoization; `<Activity>` keeps state while hidden; `useEffectEvent` replaces lint suppressions; `forwardRef` is unnecessary; Server Functions are public endpoints, so authorize inside them; patch RSC packages fast (CVE-2025-55182); Next.js 16 uses Turbopack, `"use cache"` and `proxy.ts`; CRA is dead, so use Vite or a framework.
 
 ---
 

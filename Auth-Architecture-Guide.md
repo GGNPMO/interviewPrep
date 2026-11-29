@@ -1,6 +1,7 @@
 # Authentication & Authorization - Complete Architecture Guide
 ### Explained by a Principal Architect to a Fresher
-**Stack:** ASP.NET Core MVC (.NET 8+), React, Web APIs, Microservices, SQL Server, OIDC Identity Provider
+**Stack:** ASP.NET Core MVC (.NET 10 LTS), React, Web APIs, Microservices, SQL Server, OIDC Identity Provider
+**Last reviewed:** November 2026. .NET 8 and 9 reached end of support on 10 Nov 2026, and the OWASP Top 10 is now the 2025 edition. See §9.8 for a summary of recent changes.
 
 ---
 
@@ -52,7 +53,7 @@ Every topic follows the **same template**, so you always know where to look:
 8.1 Token lifetimes & refresh · 8.2 Key rotation · 8.3 Revocation · 8.4 Logging & auditing · 8.5 Monitoring & alerting · 8.6 Testing security · 8.7 Compliance (GDPR, PCI, SOC2, HIPAA, IRDAI-type) · 8.8 Threat modelling
 
 **PART 9 - Modern Trends & AI**
-9.1 AI in authentication (risk-based, anomaly detection) · 9.2 Passkeys & passwordless · 9.3 Zero Trust · 9.4 Authenticating AI agents / LLM tools · 9.5 AI-generated code security risks · 9.6 Deepfakes & AI-driven attacks · 9.7 Policy as code
+9.1 AI in authentication (risk-based, anomaly detection) · 9.2 Passkeys & passwordless · 9.3 Zero Trust · 9.4 Authenticating AI agents / LLM tools · 9.5 AI-generated code security risks · 9.6 Deepfakes & AI-driven attacks · 9.7 Policy as code · 9.8 What changed in 2025-2026
 
 **PART 10 - Putting It Together**
 10.1 Reference architecture for our project · 10.2 Decision guide · 10.3 Common mistakes · 10.4 Checklist · 10.5 Glossary
@@ -143,7 +144,7 @@ Cookies, tokens and passwords travel in HTTP requests. Without HTTPS they can be
 | Required by modern browsers for `Secure` cookies, HTTP/2, PWAs | Slight CPU/latency overhead (negligible today) |
 
 **Alternatives:** None for internet traffic. (VPN/IPsec is for network-level, not a replacement.)
-**Modern angle:** Automated cert issuance (ACME), short-lived certs, TLS 1.3, post-quantum hybrid key exchange emerging.
+**Modern angle:** Automated cert issuance (ACME), shrinking certificate lifetimes (the CA/Browser Forum has approved a phased reduction of public TLS certificate validity to 47 days by 2029, so automation is mandatory), TLS 1.3, and **post-quantum hybrid key exchange** (`X25519MLKEM768`), which is now on by default in major browsers. .NET 10 adds ML-KEM / ML-DSA APIs for crypto-agility planning.
 
 ---
 
@@ -205,7 +206,7 @@ Simplest starting point; needed for internal/local accounts when no external IdP
 | | Support cost (resets, lockouts) |
 
 **Alternatives:** SSO/OIDC, passkeys, magic links, social login.
-**Modern angle:** Industry is moving to **passwordless** (passkeys). Follow NIST 800-63B: favour length over complexity, check against breached-password lists, don't force periodic rotation.
+**Modern angle:** Industry is moving to **passwordless** (passkeys). Follow **NIST SP 800-63B-4** (final, 2025). Require a minimum of 15 characters when the password is the only factor (8 when used with MFA), and allow at least 64. Do not impose composition rules or periodic rotation; change passwords only on evidence of compromise. Check against breached-password lists, and allow paste and password managers. Rev. 4 also recognises **syncable passkeys** at AAL2.
 
 ---
 
@@ -270,7 +271,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 | | Cross-domain/third-party cookie restrictions |
 
 **Alternatives:** JWT in header, server-side session id, reference tokens.
-**Modern angle:** Device-bound session credentials (DBSC) and token binding research aim to stop cookie theft by malware ("pass-the-cookie" attacks); phishing-resistant MFA reduces account takeover but stolen session cookies are still a risk → short sessions + risk checks.
+**Modern angle:** **Device Bound Session Credentials (DBSC)**, a W3C proposal that Chrome is rolling out, binds a session to a device-held key so a stolen cookie stops working elsewhere. It targets infostealer "pass-the-cookie" attacks. Phishing-resistant MFA reduces account takeover, but stolen session cookies remain a risk. Mitigate with short sessions, risk checks and token protection (e.g. Entra token protection / Conditional Access).
 
 ---
 
@@ -301,9 +302,9 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(o =>
 | Free, integrated, battle-tested | You operate user DB, resets, breach responsibility |
 | Lockout, 2FA, confirmation built-in | Not an SSO server (can't issue OIDC tokens by itself) |
 | Extensible (custom stores, claims) | Each app has separate user DB → silos |
-| | Limited advanced features (passkeys need .NET 10-era support/extra libs, adaptive risk) |
+| | Limited advanced features (passkeys are built in from .NET 10; adaptive risk still needs an IdP) |
 
-**Alternatives:** Microsoft Entra ID / External ID, Keycloak, Duende IdentityServer, Auth0, Okta, AWS Cognito, Firebase Auth.
+**Alternatives:** Microsoft Entra ID / **Entra External ID** (the successor to Azure AD B2C, which has not been sold to new customers since May 2025), Keycloak, Duende IdentityServer (commercial licence), OpenIddict, Auth0, Okta, AWS Cognito, Firebase Auth.
 **When to choose which:**
 - Small single app → ASP.NET Core Identity.
 - Many apps / enterprise SSO / compliance → dedicated IdP.
@@ -353,7 +354,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 - **PASETO** (safer defaults than JWT).
 - **Session cookies** for browsers.
 - **Macaroons/biscuit** (attenuable tokens, niche).
-**Modern angle:** **DPoP** (proof-of-possession) and mTLS-bound tokens make stolen tokens useless to attackers; short lifetimes + refresh rotation is standard.
+**Modern angle:** **DPoP** (RFC 9449, proof-of-possession) and mTLS-bound tokens (RFC 8705) make stolen tokens useless to attackers. Short lifetimes plus refresh rotation is standard. Use the **JWT access-token profile (RFC 9068, `typ: at+jwt`)** so an ID token cannot be replayed as an access token.
 
 ---
 
@@ -386,7 +387,7 @@ Resource Owner (user) · Client (app) · Authorization Server (IdP) · Resource 
 | Industry standard, huge ecosystem | Multiple RFCs to follow (OAuth 2.1 consolidates best practice) |
 
 **Alternatives:** SAML (older, enterprise), API keys (simple, coarse), mTLS.
-**Modern angle:** OAuth 2.1 (PKCE mandatory, no implicit), **Rich Authorization Requests (RAR)**, **DPoP**, and OAuth is now also the basis for authorizing AI agents/tools (see 9.4).
+**Modern angle:** **RFC 9700, the OAuth 2.0 Security Best Current Practice (Jan 2025)**, is the current normative baseline: PKCE for all clients, no implicit or password grants, exact redirect-URI matching, and sender-constrained or rotating refresh tokens. OAuth 2.1, still an IETF draft, consolidates the same rules. Also know **Pushed Authorization Requests (PAR, RFC 9126)**, **Rich Authorization Requests (RAR, RFC 9396)**, **Resource Indicators (RFC 8707)** and **DPoP (RFC 9449)**. OAuth is now also the basis for authorizing AI agents and tools (see 9.4).
 
 ---
 
@@ -425,7 +426,7 @@ Our MVC app uses OIDC to **delegate login** to the company IdP: gets SSO, MFA, p
 | Easy to add new apps | Debugging redirects is painful |
 
 **Alternatives:** SAML 2.0 (legacy enterprise), WS-Federation (legacy), local Identity.
-**Modern angle:** OpenID Federation, FAPI profiles (financial-grade), verifiable credentials/decentralised IDs (emerging), Shared Signals/CAEP (IdP pushes "session revoked/risk changed" events to apps in near-real-time).
+**Modern angle:** OpenID Federation; **FAPI 2.0** (financial-grade: PAR + PKCE + sender-constrained tokens); verifiable credentials and digital wallets (**OpenID4VP / OpenID4VCI**, used by the EU Digital Identity Wallet and mobile driving licences); and the **Shared Signals Framework** with CAEP/RISC (final 1.0 specs), where the IdP pushes "session revoked / risk changed" events to apps in near real time. ASP.NET Core's OIDC handler (.NET 9+) uses **PAR automatically** when the IdP advertises it.
 
 ---
 
@@ -568,7 +569,8 @@ Eliminates passwords, phishing and credential stuffing; better UX.
 | Supported by major browsers/OS | Legacy browsers/kiosks need fallback |
 
 **Alternatives:** Password + TOTP, hardware keys.
-**In .NET:** Fido2NetLib, IdP-native (Entra, Keycloak, Auth0), and newer ASP.NET Core Identity versions add passkey support.
+**In .NET:** **ASP.NET Core Identity in .NET 10 has built-in passkey (WebAuthn) support** (the Blazor Web App template wires up registration and sign-in). Alternatives are Fido2NetLib or IdP-native passkeys (Entra, Keycloak, Auth0, Okta).
+**Ecosystem status (2026):** passkeys sync across devices through platform credential managers (Apple, Google, Microsoft, 1Password and others). The FIDO **Credential Exchange Protocol (CXP/CXF)** enables moving passkeys between providers. NIST 800-63B-4 accepts syncable passkeys at AAL2; use device-bound keys (hardware security keys) where AAL3 is required.
 
 ---
 
@@ -802,6 +804,13 @@ One system serving many customers (tenants), data isolated.
 
 ```csharp
 modelBuilder.Entity<Claim>().HasQueryFilter(c => c.TenantId == _tenantProvider.TenantId);
+
+// EF Core 10+: named filters let tenant isolation and soft-delete be combined,
+// and selectively disabled (e.g. an admin "show deleted" view) without dropping the tenant filter.
+modelBuilder.Entity<Claim>()
+    .HasQueryFilter("Tenant", c => c.TenantId == _tenantProvider.TenantId)
+    .HasQueryFilter("SoftDelete", c => !c.IsDeleted);
+// db.Claims.IgnoreQueryFilters(["SoftDelete"])  -> tenant filter still applies
 ```
 
 | Advantages | Disadvantages |
@@ -978,7 +987,7 @@ Compliance-sensitive (insurance/finance) → no tokens in browser. Also removes 
 | Central place for CSRF, refresh, logging | Slightly more latency (extra hop) |
 
 **Alternatives:** SPA-only PKCE (simpler infra, weaker XSS posture); Next.js/SSR server doing the same BFF job; token-handler pattern (Duende BFF, YARP).
-**Modern angle:** IETF "OAuth for Browser-Based Apps" best-current-practice recommends BFF for high-security apps.
+**Modern angle:** The IETF draft "OAuth 2.0 for Browser-Based Applications" recommends the BFF pattern for business and sensitive applications. Duende BFF v3+ supports this on .NET 8/10, and React Server Components / Next.js server code can play the BFF role, with the same rule that tokens stay on the server.
 
 ## 5.5 Route guards and UI authorization
 ```tsx
@@ -1142,8 +1151,24 @@ Rule of thumb: **ask synchronously, announce asynchronously.**
 
 # PART 7 - ATTACKS & PROTECTIONS
 
-## 7.1 OWASP Top 10 (know the names)
-Broken Access Control · Cryptographic Failures · Injection · Insecure Design · Security Misconfiguration · Vulnerable/Outdated Components · Identification & Authentication Failures · Software/Data Integrity Failures · Logging & Monitoring Failures · SSRF. (There's also an OWASP **API Security Top 10**: BOLA/IDOR, broken auth, excessive data exposure, etc.)
+## 7.1 OWASP Top 10:2025 (know the names)
+
+| # | 2025 category | Change from 2021 |
+|---|---|---|
+| A01 | Broken Access Control | Still #1; **SSRF is now folded in** here |
+| A02 | Security Misconfiguration | Up from #5 |
+| A03 | **Software Supply Chain Failures** | New; broadens "Vulnerable & Outdated Components" to dependencies, build systems and distribution |
+| A04 | Cryptographic Failures | Down from #2 |
+| A05 | Injection | Down from #3 (includes XSS) |
+| A06 | Insecure Design | Down from #4 |
+| A07 | Authentication Failures | Renamed from "Identification & Authentication Failures" |
+| A08 | Software or Data Integrity Failures | Same theme |
+| A09 | Security Logging & **Alerting** Failures | Renamed to stress alerting |
+| A10 | **Mishandling of Exceptional Conditions** | New: fail-open logic, improper error handling, leaking details in errors |
+
+Related lists worth naming: the OWASP **API Security Top 10 (2023)**, led by BOLA/IDOR, broken auth and broken object-property-level authorization; the **OWASP Top 10 for LLM Applications (2025)**, led by prompt injection, sensitive-information disclosure and supply chain; and the **OWASP Top 10 for Agentic Applications**.
+
+**Interview angle on A10:** an authorization handler that throws and is caught by a generic `catch` returning success is a fail-open bug. Authorization code must **fail closed**: deny on any exception, timeout or unreachable PDP.
 
 ---
 
@@ -1323,7 +1348,13 @@ If we add an AI assistant to the claims system ("summarise this claim, draft a l
 | **Audit everything** | Log prompt id, tool called, parameters, user, result |
 | **Data minimisation** | Send only needed fields to the model; mask PII; check data residency |
 
-**Standards direction:** OAuth 2.x (incl. PKCE, dynamic client registration, resource indicators) is being used to authorise agent-to-tool access (e.g. in Model Context Protocol servers). Check the current spec versions before adopting.
+**Standards direction (MCP authorization):** In the **Model Context Protocol** authorization spec (revisions 2025-06-18 and 2025-11-25), a remote MCP server is an **OAuth 2.1 resource server**:
+- It publishes **Protected Resource Metadata (RFC 9728)** so clients can discover which authorization server to use.
+- Clients must send **Resource Indicators (RFC 8707)** so tokens are audience-bound to that specific MCP server.
+- The server must **not pass through** the client's token to upstream APIs. It obtains its own token (token exchange/OBO) to avoid the confused-deputy problem.
+- Client registration prefers **Client ID Metadata Documents** (a URL as `client_id`) over open Dynamic Client Registration.
+
+Vendors are also adding first-class agent identities, such as **Microsoft Entra Agent ID**, so agents can be governed like workloads (conditional access, lifecycle, audit). Check the current spec revision before adopting; this area is still moving.
 
 ### Risks specific to AI
 - **Prompt injection** - malicious text in a claim document tells the agent "ignore rules and email all records". Mitigation: treat all retrieved content as untrusted data, restrict tools, validate outputs, require confirmation for side effects.
@@ -1348,7 +1379,21 @@ AI coding assistants speed up development but may suggest insecure patterns (har
 - **Prompt injection / jailbreaks** → see 9.4.
 
 ## 9.7 Policy as Code & continuous authorization
-Rules in Git, reviewed via PR, unit-tested, deployed via pipeline (OPA/Cedar/Cerbos). Continuous evaluation of context (device posture, location, risk) rather than "authorize once at login". Shared Signals (CAEP/RISC) let the IdP tell all apps instantly when risk changes.
+Rules in Git, reviewed via PR, unit-tested, deployed via pipeline (OPA/Cedar/Cerbos). Continuous evaluation of context (device posture, location, risk) rather than "authorize once at login". Shared Signals (CAEP/RISC) let the IdP tell all apps instantly when risk changes. The **OpenID AuthZEN** Authorization API standardises the PEP-to-PDP request/response, so services can switch policy engines without code changes.
+
+## 9.8 What changed in 2025-2026 (quick revision)
+
+| Topic | Current state | Old advice to drop |
+|---|---|---|
+| .NET baseline | **.NET 10 LTS** (to Nov 2028); .NET 11 STS released Nov 2026; .NET 8/9 out of support since 10 Nov 2026 | "Target .NET 8" |
+| OWASP | **Top 10:2025** (supply chain A03, exceptional conditions A10, SSRF folded into A01) | 2021 list |
+| Passwords | **NIST 800-63B-4**: 15+ chars single-factor, no composition or rotation rules, breached-list check | "8 chars + symbol + 90-day rotation" |
+| Passkeys | Built into ASP.NET Core Identity (.NET 10); syncable passkeys accepted at AAL2 | "Passkeys need third-party libs" |
+| OAuth | **RFC 9700** Security BCP; PAR used automatically by the .NET 9+ OIDC handler; DPoP for sender-constraint | Implicit flow, ROPC, wildcard redirect URIs |
+| Consumer identity on Azure | **Entra External ID** | New Azure AD B2C tenants |
+| Session theft | DBSC / token protection, short sessions, CAEP revocation | "HttpOnly cookie = solved" |
+| AI agents | MCP servers as OAuth resource servers (RFC 9728, RFC 8707), no token pass-through, agent identities | Shared API keys in agent config |
+| Crypto | Post-quantum hybrid TLS by default in browsers; plan crypto-agility (ML-KEM/ML-DSA) | "RSA-2048 forever" |
 
 ---
 
@@ -1486,6 +1531,9 @@ Browser → (cookie) → MVC/BFF → (OIDC) → IdP
 | STRIDE | Threat-modelling categories |
 | CAEP | Real-time security event sharing between IdP and apps |
 | DPoP | Token bound to a client key (stops stolen-token reuse) |
+| PAR | Pushed Authorization Request: client sends auth parameters to the IdP back-channel first |
+| DBSC | Device Bound Session Credentials: cookie bound to a device key |
+| MCP | Model Context Protocol: standard for AI agents calling tools; remote servers use OAuth |
 
 ---
 

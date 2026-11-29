@@ -1,9 +1,9 @@
 # E-Claim Platform: Architecture & Design
 
 > **Author perspective:** Principal Architect
-> **Stack:** ASP.NET Core 8, SQL Server, Azure Service Bus (or RabbitMQ), Redis, Azure Blob Storage
-> **Repo style:** Monorepo, single root solution
-> **Status:** Design (v1.0)
+> **Stack:** ASP.NET Core 10 (LTS), SQL Server 2025 / Azure SQL, Azure Service Bus (or RabbitMQ), Azure Managed Redis, Azure Blob Storage, Aspire for local orchestration
+> **Repo style:** Monorepo, single root solution (`.slnx`) with Central Package Management
+> **Status:** Design (v1.1, reviewed November 2026). Changes from v1.0 are listed in §17.
 
 ---
 
@@ -64,7 +64,8 @@ flowchart TB
     GW --> WF[Workflow / Approval Service]
     GW --> DS[Document Service]
     GW --> QS[Query / Tracking Service]
-    GW --> IS[Identity Service]
+    GW --> IS[Identity / Permissions Service]
+    GW -.OIDC.-> IDP[(External IdP<br/>Entra ID / External ID)]
 
     CS --- BUS[(Message Broker<br/>Service Bus / RabbitMQ)]
     WF --- BUS
@@ -96,7 +97,7 @@ flowchart TB
 | **Document Service** | Document metadata and blobs | Upload via pre-signed URL, virus scan, retention |
 | **Payment Service** | Payouts, reconciliation | Idempotent payment execution, gateway integration |
 | **Notification Service** | Templates, delivery log | Event-driven multi-channel notifications |
-| **Identity Service** | Users, roles, permissions | OIDC/JWT issuing, RBAC policies |
+| **Identity / Permissions Service** | Role assignments, approval limits, permissions | App-level authorization data. **Authentication and token issuing are delegated to a managed OIDC IdP** (Entra ID for staff, Entra External ID for claimants) rather than built in-house; see ADR-007 |
 | **Query/Tracking Service** | Read models | CQRS read side: tracking, dashboards, search |
 
 **Rule:** no service reads another service's database. Integration happens only through APIs or events.
@@ -112,9 +113,10 @@ flowchart TB
 - **Monorepo rationale:** atomic refactors, shared contracts and build tooling, a single CI pipeline with path-based triggers, and easiest to maintain.
 
 ### ADR-002: Orchestrated Saga (not choreography) for the claim lifecycle
-- **Decision:** The Workflow service hosts a saga state machine (MassTransit).
+- **Decision:** The Workflow service hosts a saga state machine (MassTransit v8, or Wolverine).
 - **Why:** The flow is long-running, has human steps, and needs central visibility, timeouts, and compensation.
 - **Trade-off:** The orchestrator is a coordination hotspot. Mitigated by keeping it stateless apart from its persisted saga state, and scaling horizontally.
+- **2026 note:** MassTransit v9 is commercially licensed. Either budget for it, stay on v8 for its support window, or use Wolverine. Keep the saga behind `EClaim.Messaging` so the choice is swappable. A **durable-execution engine** (Temporal, or Durable Functions with the Durable Task Scheduler) is a credible alternative for human-in-the-loop flows with long SLA timers.
 
 ### ADR-003: Transactional Outbox + Inbox
 - **Decision:** All events are written to an `Outbox` table in the same DB transaction as the state change; a relay publishes them. Consumers dedupe via an `Inbox`/processed-messages table.
@@ -130,8 +132,17 @@ flowchart TB
 - **Trade-off:** A search or document store (e.g., Elasticsearch/Azure AI Search) may be added to the read side later for full-text queries.
 
 ### ADR-006: Documents bypass the API tier
-- **Decision:** Clients upload directly to Blob Storage using short-lived pre-signed (SAS) URLs. The Document service records metadata and triggers a virus scan.
+- **Decision:** Clients upload directly to Blob Storage using short-lived **user-delegation SAS** URLs (signed with Entra credentials, not account keys). The Document service records metadata. Malware scanning uses **Microsoft Defender for Storage on-upload scanning**, which publishes results through Event Grid, and the document stays unusable until `ScanStatus = Clean`.
 - **Why:** Keeps large payloads off the API servers and scales independently.
+
+### ADR-007: Buy, don't build, the identity provider
+- **Decision:** Use Entra ID (staff) and Entra External ID (claimants; the successor to Azure AD B2C) for authentication, MFA and passkeys. The in-house service stores only authorization data (roles, approval limits, assignments).
+- **Why:** Phishing-resistant MFA, passkeys, risk-based sign-in and compliance evidence are expensive to build and dangerous to get wrong.
+- **Trade-off:** Vendor dependency and per-MAU cost. Mitigated with standard OIDC so the IdP is replaceable.
+
+### ADR-008: Platform baseline
+- **Decision:** .NET 10 LTS (supported to Nov 2028), Aspire AppHost for local dev, built-in OpenAPI, `Microsoft.Extensions.Http.Resilience` (Polly v8) for HTTP resilience, HybridCache over Azure Managed Redis, and OpenTelemetry via the Azure Monitor distro. Kubernetes ingress uses the **Gateway API** (Application Gateway for Containers), not ingress-nginx.
+- **Why:** .NET 8 left support on 10 Nov 2026; ingress-nginx is retired; Azure Cache for Redis is retiring.
 
 ---
 
@@ -195,7 +206,7 @@ sequenceDiagram
 | Failure | Handling |
 |---|---|
 | Document verification fails or times out | Move claim to `InfoRequested`, notify the claimant, SLA timer continues |
-| Payment gateway error | Retry with backoff (Polly), then `PaymentFailed`, alert ops, manual retry path |
+| Payment gateway error | Retry with backoff (resilience pipeline; only with the idempotency key), then `PaymentFailed`, alert ops, manual retry path |
 | Duplicate payment risk | Payment idempotency key = `ClaimId + PayoutVersion`, with a unique constraint |
 | Consumer crash mid-processing | Message redelivered; inbox dedupe makes it safe |
 | Poison message | Dead-letter queue with alerting and a replay tool |
@@ -222,15 +233,16 @@ sequenceDiagram
 - **Event contracts** live in a shared `Contracts` project: versioned, additive-only changes, with `SchemaVersion` in the envelope.
 
 ### 7.4 Resilience
-Polly policies: timeout, retry with jitter, circuit breaker, and bulkhead for service-to-service HTTP. Async messaging is preferred over sync calls wherever the user doesn't need an immediate answer.
+`Microsoft.Extensions.Http.Resilience` (built on Polly v8) pipelines: timeout, retry with jitter, circuit breaker, and rate limiter/bulkhead for service-to-service HTTP. Use `AddStandardResilienceHandler` with retries disabled or restricted for non-idempotent calls. Async messaging is preferred over sync calls wherever the user doesn't need an immediate answer.
 
 ### 7.5 Security
-- OIDC/OAuth2, JWT access tokens; short-lived tokens with refresh.
+- OIDC/OAuth2 (Authorization Code + PKCE, PAR where supported, RFC 9700 practices), JWT access tokens; short-lived tokens with refresh rotation. The web SPA uses a **BFF** so tokens never reach JavaScript.
+- Passkeys or phishing-resistant MFA for Adjusters, Approvers and Admins; step-up authentication for approvals above a threshold.
 - **RBAC + policy-based authorization:** an Adjuster sees only claims assigned to them; a Claimant sees only their own; an Approver is limited by approval limit (amount thresholds).
 - PII: TLS in transit; TDE plus column-level encryption (Always Encrypted) for sensitive fields; data masking in logs.
 - Documents: private containers, SAS URLs that expire in minutes, antivirus scan before use.
 - Secrets in Key Vault; no secrets in config or the repo.
-- OWASP controls: input validation, anti-forgery, strict CORS, security headers.
+- OWASP Top 10:2025 controls: input validation, anti-forgery, strict CORS, security headers, **fail-closed** authorization and error handling (A10), and **supply-chain controls** (A03): SBOMs, signed container images, dependency pinning and scanning.
 
 ### 7.6 Audit and Compliance
 - Append-only `AuditLog` (who, what, when, before/after, correlation ID).
@@ -345,7 +357,7 @@ Denormalized `ClaimTrackingView` (claim, current status, adjuster, last activity
 
 **Payment / Identity / Notification** follow the same conventions (`/api/payments`, `/api/auth/token`, `/api/users`, `/api/notifications/preferences`).
 
-**API conventions:** versioned (`/v1`), RFC 7807 problem details, cursor or page-based pagination, ETag/If-Match for concurrency, correlation ID in the response headers.
+**API conventions:** versioned (`/v1`), **RFC 9457** problem details (which obsoletes RFC 7807), cursor or page-based pagination, ETag/If-Match for concurrency, correlation ID in the response headers, an OpenAPI document generated by the built-in `Microsoft.AspNetCore.OpenApi` and diffed in CI, and `Deprecation`/`Sunset` headers for retiring endpoints.
 
 ---
 
@@ -353,7 +365,9 @@ Denormalized `ClaimTrackingView` (claim, current status, adjuster, last activity
 
 ```
 eclaim/
-├─ EClaim.sln
+├─ EClaim.slnx                 # XML solution format (default for new solutions in the .NET 10 SDK)
+├─ Directory.Packages.props    # Central Package Management: one version per dependency
+├─ Directory.Build.props       # shared analyzers, nullable, TreatWarningsAsErrors
 ├─ build/                      # CI templates, scripts
 ├─ deploy/                     # Helm charts / Bicep / docker-compose
 ├─ docs/                       # ADRs, diagrams, runbooks
@@ -363,6 +377,8 @@ eclaim/
 │  │  ├─ EClaim.Messaging/        # Outbox/Inbox, MassTransit setup
 │  │  ├─ EClaim.Observability/    # OTel, Serilog, correlation
 │  │  └─ EClaim.Security/         # Auth policies, claims helpers
+│  ├─ AppHost/EClaim.AppHost/     # Aspire: local orchestration of services, SQL, broker, Redis
+│  ├─ ServiceDefaults/            # Aspire defaults: OTel, health checks, resilience, service discovery
 │  ├─ Gateway/EClaim.Gateway/
 │  ├─ Services/
 │  │  ├─ Claims/
@@ -407,7 +423,8 @@ eclaim/
 - **Integration:** Testcontainers with real SQL Server and broker.
 - **Contract:** consumer-driven tests for events and APIs, so teams can release independently.
 - **Saga tests:** MassTransit test harness covering happy path, timeouts, and compensation.
-- **Load:** k6 or NBomber against the peak profile; chaos tests for broker and DB failure.
+- **Load:** k6, NBomber or Azure Load Testing against the peak profile; chaos tests for broker and DB failure (Azure Chaos Studio).
+- **Local/integration:** Aspire's testing support (`DistributedApplicationTestingBuilder`) spins up the whole AppHost for end-to-end tests.
 - **Security:** SAST/DAST, dependency scanning, authorization matrix tests per role.
 
 ---
@@ -438,7 +455,7 @@ eclaim/
 
 1. **MVP:** submit, assign, approve or reject, track, notify.
 2. **Phase 2:** payments and reconciliation, SLA escalations, dashboards.
-3. **Phase 3:** fraud-scoring service (a subscriber of `ClaimSubmitted`), OCR/AI document extraction.
+3. **Phase 3:** fraud-scoring service (a subscriber of `ClaimSubmitted`), and AI document extraction (Azure AI Document Intelligence or an LLM with a schema-validated output contract). Extraction results are **suggestions with confidence scores** that an adjuster confirms; the model never changes claim state directly. An adjuster copilot calls APIs through OBO tokens with the adjuster's own permissions, and every AI suggestion is audited.
 4. **Phase 4:** multi-tenant support for multiple insurers, event sourcing on the Claim aggregate if regulatory audit demands full replay.
 
 ---
@@ -446,3 +463,20 @@ eclaim/
 ## 16. Interview Summary (30-second pitch)
 
 > "I'd model E-Claim as bounded contexts: Claims, Workflow, Documents, Payments, Notifications, Identity, and a CQRS Query side. They're connected by a broker with the transactional outbox for reliable events, and the claim lifecycle is an orchestrated saga with timeouts and compensation. Idempotency is enforced at the API, message, and payment layers. The gateway handles auth and rate limiting. SQL Server is the system of record per service. I'd start in a monorepo, and honestly I'd weigh a modular monolith first if the team or scale doesn't yet justify microservices, because the context boundaries are the same either way. The things I'd defend hardest are correctness of money movement, auditability, and operability."
+
+---
+
+## 17. Revision Notes (v1.1, November 2026)
+
+| Change | Reason |
+|---|---|
+| ASP.NET Core 8 → **10 LTS** | .NET 8 reached end of support on 10 Nov 2026 |
+| Identity Service no longer issues tokens; managed IdP (ADR-007) | Lower risk; passkeys and risk-based MFA come built in |
+| Redis → **Azure Managed Redis** | Azure Cache for Redis is retiring (2027-2028) |
+| Messaging library licence note (ADR-002) | MassTransit v9 is commercial |
+| Defender for Storage malware scanning; user-delegation SAS | Managed scanning; no account keys |
+| RFC 7807 → **RFC 9457**; built-in OpenAPI | Current standards and .NET defaults |
+| `.slnx`, Central Package Management, Aspire AppHost | Current .NET tooling |
+| Gateway API ingress | ingress-nginx retired in March 2026 |
+| OWASP Top 10:2025 controls | Supply chain (A03) and exceptional conditions (A10) are new categories |
+| AI extraction with human confirmation | Responsible-AI and audit requirements |
