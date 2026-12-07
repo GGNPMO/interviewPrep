@@ -18,8 +18,13 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- Default: test the reference solutions in src/.
+       Practice mode (dotnet test ... -p:Practice=true): test YOUR code in practice/ instead. See START-HERE.md. -->
+  <ItemGroup Condition="'$(Practice)' != 'true'">
     <ProjectReference Include="..\..\src\ComponentKata\ComponentKata.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Practice)' == 'true'">
+    <ProjectReference Include="..\..\practice\ComponentKata.Practice.csproj" />
   </ItemGroup>
 
 </Project>

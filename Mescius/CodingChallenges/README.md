@@ -2,6 +2,8 @@
 
 Ten challenges built around the job description: public API design, backward compatibility, performance, memory, multithreading, testing, packaging and debugging. Each one is something a team building commercial grid, spreadsheet, reporting or document components actually does.
 
+> **New to these challenges? Read [START-HERE.md](START-HERE.md) first.** It explains each challenge in plain language (background, examples, how to approach it, how the solution works) and shows how to run the tests against your own code.
+
 Companion Q&A guide (70 senior/architect questions mapped to the JD): [../Mescius-Interview-Guide.md](../Mescius-Interview-Guide.md).
 
 | # | Challenge | Skill tested | Format | Time |
@@ -19,20 +21,28 @@ Companion Q&A guide (70 senior/architect questions mapped to the JD): [../Mesciu
 
 ## How to practise
 
-1. Read the problem statement below and **write your own solution first** in a scratch project. Time-box it.
-2. Then compare with the reference solution in `src/ComponentKata` (or `ts/`), and run the tests against your version.
-3. Say your design decisions out loud: interviewers score the reasoning as much as the code.
+1. Read the challenge in [START-HERE.md](START-HERE.md), then the statement below. Time-box yourself.
+2. **Write your own solution in `practice/`** (same classes as the solution, with empty method bodies and hints), and run the real tests against it with `-p:Practice=true`.
+3. When the tests pass, compare with the reference solution in `src/ComponentKata` (or `ts/`), and answer the follow-up questions below.
+4. Say your design decisions out loud: interviewers score the reasoning as much as the code.
 
 ```bash
 # C# (.NET 10 SDK; library multi-targets net10.0 and net8.0)
-dotnet test
-dotnet pack src/ComponentKata -c Release -o artifacts   # produces .nupkg + .snupkg, runs package validation
+dotnet test                                                    # reference solutions
+dotnet test tests/ComponentKata.Tests -p:Practice=true --filter "FullyQualifiedName~CellReferenceTests"   # YOUR code, one challenge
+dotnet pack src/ComponentKata -c Release -o artifacts          # produces .nupkg + .snupkg, runs package validation
 
 # TypeScript (Node 22.6+)
-node --experimental-strip-types --test ts/virtualRange.test.ts
+node --experimental-strip-types --test ts/virtualRange.test.ts              # reference solution
+PRACTICE=1 node --experimental-strip-types --test ts/virtualRange.test.ts   # YOUR code in ts/practice/ (Git Bash)
 ```
 
-**Verified:** `dotnet test` passes 67 tests (Debug and Release); the library builds warning-free on both target frameworks with `TreatWarningsAsErrors`; `dotnet pack` succeeds; the TypeScript suite passes 7 tests.
+**Verified:**
+- `dotnet test` passes 67 tests (Debug and Release).
+- The library builds warning-free on both target frameworks with `TreatWarningsAsErrors`.
+- `dotnet pack` succeeds.
+- The TypeScript suite passes 7 tests.
+- In practice mode, the starter files compile and the tests fail with `NotImplementedException : Challenge N: ...` until you implement them.
 
 ### What interviewers score in a live coding round (any challenge)
 

@@ -1,7 +1,10 @@
-// Run with: node --experimental-strip-types --test ts/   (Node 22.6+; Node 23.6+ strips types by default)
+// Run with: node --experimental-strip-types --test ts/virtualRange.test.ts   (Node 22.6+; Node 23.6+ strips types by default)
+// Practice mode (tests YOUR code in ts/practice/): set the environment variable PRACTICE=1. See START-HERE.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RowHeightIndex, getVisibleRange, debounce } from "./virtualRange.ts";
+
+const { RowHeightIndex, getVisibleRange, debounce }: typeof import("./virtualRange.ts") =
+  await import(process.env.PRACTICE ? "./practice/virtualRange.ts" : "./virtualRange.ts");
 
 test("offsets and totals with uniform heights", () => {
   const idx = new RowHeightIndex(1000, 20);
