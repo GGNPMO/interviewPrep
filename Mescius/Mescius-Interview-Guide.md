@@ -854,6 +854,8 @@ The JD says you will "collaborate with an external development partner during a 
 
 The JD explicitly asks for "AI-assisted development (OpenAI Codex or equivalent)". Expect practical questions and possibly a live exercise using an AI assistant.
 
+> **Full version:** [AI-Assisted-Development-Interview-Guide.md](AI-Assisted-Development-Interview-Guide.md) has 51 questions covering all six JD uses (generation, debugging, refactoring, testing, documentation, code review), risks and governance, live exercise walkthroughs, "spot the AI bug" snippets and STAR answers.
+
 ### Q62. How do you use AI coding assistants in your daily work?
 
 **Short answer:** I use agents such as OpenAI Codex, GitHub Copilot (agent mode) or Claude Code as a fast pair programmer, and I stay accountable for every line. Typical uses:
