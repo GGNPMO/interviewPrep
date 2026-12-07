@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ComponentKata/ComponentKata.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ComponentKata.Tests/ComponentKata.Tests.csproj" />
+  </Folder>
+</Solution>

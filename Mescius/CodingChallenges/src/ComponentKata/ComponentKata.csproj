@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Multi-targeting example: a component library usually ships for the current LTS
+    plus older frameworks customers still run. Add net48 / netstandard2.0 only if the
+    product supports .NET Framework (they need extra polyfill packages for Span etc.).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Library hygiene -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
+
+    <!-- Versioning: AssemblyVersion changes only on major releases (binary compatibility),
+         FileVersion/InformationalVersion change every build. -->
+    <VersionPrefix>1.2.0</VersionPrefix>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+
+    <!-- Packaging -->
+    <PackageId>ComponentKata</PackageId>
+    <Authors>Interview Prep</Authors>
+    <Description>Interview coding-challenge reference solutions for component library development.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+</Project>
