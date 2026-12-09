@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The domain has NO package references on purpose: no EF Core, no ASP.NET, no JSON attributes. -->
+  <PropertyGroup>
+    <RootNamespace>Microfinance.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

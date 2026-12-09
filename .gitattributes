@@ -1,0 +1,29 @@
+# Line endings: text files are stored with LF in the repository and checked out with the
+# platform's line ending (CRLF on Windows, LF on Linux/macOS). Same behaviour for everyone,
+# whatever their personal core.autocrlf setting.
+* text=auto
+
+# Must always be LF (they run on Linux/containers/CI).
+*.sh    text eol=lf
+Dockerfile text eol=lf
+
+# Must always be CRLF (Windows-only tools).
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+*.sln   text eol=crlf
+
+# Binary files: never convert or diff as text.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+*.zip   binary
+*.dll   binary
+*.exe   binary
+*.nupkg binary
+*.snupkg binary

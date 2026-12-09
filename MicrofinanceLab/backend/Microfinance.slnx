@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Microfinance.Domain/Microfinance.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Microfinance.Domain.Tests/Microfinance.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
