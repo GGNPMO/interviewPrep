@@ -1,0 +1,110 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\gitggn\\interviewPractice\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|c:\\gitggn\\interviewpractice\\src\\myproject.domain\\loan\\loan.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|solutionrelative:src\\myproject.domain\\loan\\loan.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|c:\\gitggn\\interviewpractice\\src\\myproject.domain\\myproject.domain.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|solutionrelative:src\\myproject.domain\\myproject.domain.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|c:\\gitggn\\interviewpractice\\src\\myproject.domain\\common\\domainexception.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|solutionrelative:src\\myproject.domain\\common\\domainexception.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|c:\\gitggn\\interviewpractice\\src\\myproject.domain\\accounts\\account.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{81322130-EEF8-B622-BDFB-E0497DD395A7}|src\\MyProject.Domain\\MyProject.Domain.csproj|solutionrelative:src\\myproject.domain\\accounts\\account.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{375A4FEF-A3C3-0A44-9037-9D13F730BE46}|src\\MyProject.API\\MyProject.API.csproj|c:\\gitggn\\interviewpractice\\src\\myproject.api\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{375A4FEF-A3C3-0A44-9037-9D13F730BE46}|src\\MyProject.API\\MyProject.API.csproj|solutionrelative:src\\myproject.api\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "Loan.cs",
+              "DocumentMoniker": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Loan\\Loan.cs",
+              "RelativeDocumentMoniker": "src\\MyProject.Domain\\Loan\\Loan.cs",
+              "ToolTip": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Loan\\Loan.cs",
+              "RelativeToolTip": "src\\MyProject.Domain\\Loan\\Loan.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAgAAAAFAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-07T22:50:39.273Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "DomainException.cs",
+              "DocumentMoniker": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Common\\DomainException.cs",
+              "RelativeDocumentMoniker": "src\\MyProject.Domain\\Common\\DomainException.cs",
+              "ToolTip": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Common\\DomainException.cs",
+              "RelativeToolTip": "src\\MyProject.Domain\\Common\\DomainException.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAsAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-07T17:46:19.802Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "Account.cs",
+              "DocumentMoniker": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Accounts\\Account.cs",
+              "RelativeDocumentMoniker": "src\\MyProject.Domain\\Accounts\\Account.cs",
+              "ToolTip": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\Accounts\\Account.cs",
+              "RelativeToolTip": "src\\MyProject.Domain\\Accounts\\Account.cs",
+              "ViewState": "AgIAABUAAAAAAAAAAAAAACQAAAAlAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-07T17:21:01.974Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "MyProject.Domain",
+              "DocumentMoniker": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\MyProject.Domain.csproj",
+              "RelativeDocumentMoniker": "src\\MyProject.Domain\\MyProject.Domain.csproj",
+              "ToolTip": "C:\\gitggn\\interviewPractice\\src\\MyProject.Domain\\MyProject.Domain.csproj",
+              "RelativeToolTip": "src\\MyProject.Domain\\MyProject.Domain.csproj",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2026-12-07T17:19:12.807Z",
+              "EditorCaption": "",
+              "OwnerCaption": "MyProject.Domain"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\gitggn\\interviewPractice\\src\\MyProject.API\\Program.cs",
+              "RelativeDocumentMoniker": "src\\MyProject.API\\Program.cs",
+              "ToolTip": "C:\\gitggn\\interviewPractice\\src\\MyProject.API\\Program.cs",
+              "RelativeToolTip": "src\\MyProject.API\\Program.cs",
+              "ViewState": "AgIAABEAAAAAAAAAAAAcwBwAAAA7AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-07T17:17:30.432Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

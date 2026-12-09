@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "ZXyb9HetgPE=",
+  "success": true,
+  "projectFilePath": "C:\\gitdemo\\interviewPrep\\interviewPractice\\src\\MyProject.API\\MyProject.API.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\aruns\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.11\\microsoft.aspnetcore.openapi.10.0.11.nupkg.sha512",
+    "C:\\Users\\aruns\\.nuget\\packages\\microsoft.openapi\\2.7.5\\microsoft.openapi.2.7.5.nupkg.sha512"
+  ],
+  "logs": []
+}
