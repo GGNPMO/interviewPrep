@@ -24,7 +24,11 @@
 Legend: ⬜ not started · 🟡 in progress · ✅ done
 
 ## Watch list (recurring mistakes)
-- (none yet)
+From the review of `interviewPractice/src/MyProject.Domain/Loan/Loan.cs` (2026-12-09):
+- Public setters on domain classes (anemic model); empty behaviour methods.
+- Wrong types: `int` for money, `bool` for a multi-state status.
+- Naming: lowercase class name (`loan`), typos/inconsistent casing in methods (`LoanaReject`), redundant prefixes (`Loanapprove` → `Approve`).
+- Missing domain data: borrower, branch, rate, term, dates, schedule.
 
 ## Notes
 - 2026-12-09: Lessons 01 and 02 created. Reference code: `Loan` aggregate + `Money` (28 tests passing).

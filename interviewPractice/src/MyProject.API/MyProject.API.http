@@ -1,6 +1,36 @@
 @MyProject.API_HostAddress = http://localhost:5042
 
-GET {{MyProject.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### 1. SAVE: apply for a loan (INSERT). Returns 201 with the new id.
+POST {{MyProject.API_HostAddress}}/loans
+Content-Type: application/json
 
-###
+{
+  "borrowerId": 501,
+  "branchId": 1,
+  "loanOfficerId": 11,
+  "amount": 25000,
+  "numberOfInstallments": 24,
+  "frequency": "Weekly",
+  "purpose": "Buy a sewing machine"
+}
+
+### 2. Read it back
+GET {{MyProject.API_HostAddress}}/loans/1
+
+### 3. UPDATE: approve by a manager (a different staff member). Returns 204.
+POST {{MyProject.API_HostAddress}}/loans/1/approve
+Content-Type: application/json
+
+{ "approvedBy": 22 }
+
+### 4. Maker-checker: the officer who applied (11) tries to approve. Returns 400.
+POST {{MyProject.API_HostAddress}}/loans/1/approve
+Content-Type: application/json
+
+{ "approvedBy": 11 }
+
+### 5. Unknown loan. Returns 404.
+POST {{MyProject.API_HostAddress}}/loans/9999/approve
+Content-Type: application/json
+
+{ "approvedBy": 22 }

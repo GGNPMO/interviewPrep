@@ -44,3 +44,8 @@ secrets.json
 
 # ---- Claude Code: personal settings stay local; shared skills (.claude/skills/) are committed ----
 .claude/settings.local.json
+
+# ---- Local SQLite databases created by the sample apps ----
+*.db
+*.db-shm
+*.db-wal

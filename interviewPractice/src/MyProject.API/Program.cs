@@ -1,41 +1,78 @@
+using System.Text.Json.Serialization;
+using MyProject.Application.Loans;
+using MyProject.Domain.Common;
+using MyProject.Infrastructure.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// ---- Composition root: the ONLY place that knows which adapter implements which port ----
+var connectionString = builder.Configuration.GetConnectionString("Loans")
+    ?? throw new InvalidOperationException("Connection string 'Loans' is missing.");
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ILoanRepository>(new LoanRepository(connectionString));  // swap for EF/SQL Server here only
+builder.Services.AddScoped<LoanService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+LoanRepository.EnsureTable(connectionString);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
+// A broken business rule is the client's mistake: turn DomainException into a 400 ProblemDetails.
+// The domain only says WHAT went wrong; the API decides it is HTTP 400.
+app.Use(async (context, next) =>
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+    try
+    {
+        await next(context);
+    }
+    catch (DomainException ex)
+    {
+        context.Response.StatusCode = ex.StatusCode;
+        await context.Response.WriteAsJsonAsync(new { title = "Business rule violated", status = ex.StatusCode, detail = ex.Message });
+    }
+});
 
-app.MapGet("/weatherforecast", () =>
+// SAVE (insert): apply for a loan.
+app.MapPost("/loans", async (ApplyForLoan command, LoanService service, CancellationToken ct) =>
 {
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+    var id = await service.ApplyAsync(command, ct);
+    return Results.Created($"/loans/{id.Value}", new { id = id.Value });
+});
+
+// UPDATE: approve an existing loan.
+app.MapPost("/loans/{id:int}/approve", async (int id, ApproveLoan body, LoanService service, CancellationToken ct) =>
+    await service.ApproveAsync(id, body.ApprovedBy, ct) ? Results.NoContent() : Results.NotFound());
+
+// Read back, to see what was stored. The domain object is mapped to a plain response shape.
+app.MapGet("/loans/{id:int}", async (int id, LoanService service, CancellationToken ct) =>
+    await service.GetAsync(id, ct) is { } loan
+        ? Results.Ok(new
+        {
+            id = loan.Id.Value,
+            borrowerId = loan.BorrowerId.Value,
+            loanOfficerId = loan.LoanOfficerId.Value,
+            principal = loan.Principal.Amount,
+            currency = loan.Principal.Currency,
+            annualInterestRate = loan.Rate.AnnualPercent,
+            installments = loan.Term.NumberOfInstallments,
+            frequency = loan.Term.Frequency,
+            purpose = loan.Purpose.Description,
+            status = loan.Status,
+            appliedOn = loan.AppliedOn,
+            approvedOn = loan.ApprovedOn,
+            approvedBy = loan.ApprovedBy?.Value,
+        })
+        : Results.NotFound());
 
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
+internal sealed record ApproveLoan(int ApprovedBy);
